@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import { fetchFile } from "@ffmpeg/util";
 import type { FFmpeg } from "@ffmpeg/ffmpeg";
 import { getFFmpeg } from "@/lib/ffmpeg";
+import { effectFfmpegFilters, type AppliedEffect } from "@/lib/effects";
 
 export type ExportEffects = {
   brightness: number;
@@ -31,6 +32,8 @@ export type ExportTimelineClip = {
   start: number;
   duration: number;
   sourceStart: number;
+  speed: number;
+  effects: AppliedEffect[];
   color?: string;
 };
 
@@ -175,17 +178,22 @@ function buildTimelineFilter(
   }
 
   clips.forEach((clip, index) => {
+    const clipSpeed =
+      Number.isFinite(clip.speed) && clip.speed > 0
+        ? clip.speed
+        : speed;
+    const sourceDuration = clip.duration * clipSpeed;
     const videoSpeed =
-      speed === 1
+      clipSpeed === 1
         ? "setpts=PTS-STARTPTS"
-        : `setpts=(PTS-STARTPTS)/${speed.toFixed(5)}`;
+        : `setpts=(PTS-STARTPTS)/${clipSpeed.toFixed(5)}`;
 
     parts.push(
       `[videoSource${index}]` +
         `trim=start=${clip.sourceStart.toFixed(4)}` +
-        `:duration=${clip.duration.toFixed(4)},` +
+        `:duration=${sourceDuration.toFixed(4)},` +
         `${videoSpeed},` +
-        `${videoFilter(effects, portrait)}` +
+        `${[videoFilter(effects, portrait), ...effectFfmpegFilters(clip.effects)].filter(Boolean).join(",")}` +
         `[videoClip${index}]`
     );
 
@@ -193,9 +201,9 @@ function buildTimelineFilter(
       parts.push(
         `[audioSource${index}]` +
           `atrim=start=${clip.sourceStart.toFixed(4)}` +
-          `:duration=${clip.duration.toFixed(4)},` +
+          `:duration=${sourceDuration.toFixed(4)},` +
           `asetpts=PTS-STARTPTS,` +
-          `${audioSpeedFilter(speed)}` +
+          `${audioSpeedFilter(clipSpeed)}` +
           `[audioClip${index}]`
       );
     }
@@ -375,13 +383,14 @@ export function useVideoExport() {
           }
         } else {
           const clip = validClips[0];
+          const clipSpeed = clip?.speed && clip.speed > 0 ? clip.speed : speed;
 
           if (clip) {
             args.push(
               "-ss",
               clip.sourceStart.toFixed(4),
               "-t",
-              clip.duration.toFixed(4)
+              (clip.duration * clipSpeed).toFixed(4)
             );
           }
 
@@ -393,16 +402,17 @@ export function useVideoExport() {
             "-vf",
             [
               videoFilter(effects, portrait),
-              speed !== 1
-                ? `setpts=PTS/${speed.toFixed(5)}`
+              ...effectFfmpegFilters(clip.effects),
+              clipSpeed !== 1
+                ? `setpts=PTS/${clipSpeed.toFixed(5)}`
                 : "",
             ]
               .filter(Boolean)
               .join(",")
           );
 
-          if (speed !== 1) {
-            args.push("-af", audioSpeedFilter(speed));
+          if (clipSpeed !== 1) {
+            args.push("-af", audioSpeedFilter(clipSpeed));
           }
 
           args.push(

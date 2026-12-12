@@ -12,6 +12,13 @@ import {
 
 import ExportPanel from "@/components/ExportPanel";
 import { useVideoExport } from "@/hooks/useVideoExport";
+import {
+  effectCategories,
+  effectLibrary,
+  effectPreviewStyle,
+  makeAppliedEffect,
+  type AppliedEffect,
+} from "@/lib/effects";
 import "./capcut-mobile.css";
 
 type TimelineClip = {
@@ -21,6 +28,8 @@ type TimelineClip = {
   start: number;
   duration: number;
   sourceStart: number;
+  speed: number;
+  effects: AppliedEffect[];
   color?: string;
 };
 
@@ -133,6 +142,12 @@ const ratios = [
 
 const speedOptions = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
+const filterLooks = [
+  "Natural", "Warm", "Cool", "Cinematic", "Vintage", "Film", "Moody",
+  "Dramatic", "Black and White", "Fade", "Vivid", "Soft", "Golden", "Night",
+  "Urban", "Portrait",
+];
+
 function makeId() {
   return crypto.randomUUID();
 }
@@ -155,12 +170,19 @@ export default function Home() {
 
   const [activeTool, setActiveTool] = useState<Tool>("Edit");
   const [panelOpen, setPanelOpen] = useState(false);
+  const [effectCategory, setEffectCategory] = useState(effectCategories[0]);
+  const [selectedAppliedEffectId, setSelectedAppliedEffectId] = useState<string | null>(null);
+  const [filterIntensity, setFilterIntensity] = useState(100);
+  const [selectedFilter, setSelectedFilter] = useState("Natural");
   const [playing, setPlaying] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
 
   const [tracks, setTracks] = useState<TimelineTrack[]>(initialTracks);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [pastTracks, setPastTracks] = useState<TimelineTrack[][]>([]);
+  const [futureTracks, setFutureTracks] = useState<TimelineTrack[][]>([]);
   const [exportOpen, setExportOpen] = useState(false);
 
   const [textValue, setTextValue] = useState("");
@@ -175,12 +197,36 @@ export default function Home() {
   const [textSize, setTextSize] = useState(30);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const previewStageRef = useRef<HTMLDivElement>(null);
+  const compositionTimeRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const overlayInputRef = useRef<HTMLInputElement>(null);
 
   const exportState = useVideoExport();
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(document.fullscreenElement === previewStageRef.current);
+    };
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () =>
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+  }, []);
+
+  async function toggleFullscreen() {
+    const stage = previewStageRef.current;
+    if (!stage) return;
+
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+      return;
+    }
+
+    await stage.requestFullscreen();
+  }
 
   useEffect(() => {
     return () => {
@@ -264,6 +310,8 @@ export default function Home() {
       start: currentTime,
       duration: Math.max(0.1, clipDuration),
       sourceStart: 0,
+      speed,
+      effects: [],
       color,
     };
 
@@ -304,6 +352,8 @@ export default function Home() {
     setFit("contain");
     setTracks(initialTracks);
     setSelectedClipId(null);
+    setPastTracks([]);
+    setFutureTracks([]);
     setTextLayers([]);
     setCaptionLayers([]);
     setStickers([]);
@@ -371,6 +421,8 @@ export default function Home() {
       start: 0,
       duration: value,
       sourceStart: 0,
+      speed,
+      effects: [],
       color: "#8ab7f8",
     };
 
@@ -386,10 +438,23 @@ export default function Home() {
   }
 
   function seek(value: number) {
-    const next = Math.max(0, Math.min(value, duration || value));
+    const next = Math.max(
+      0,
+      Math.min(value, compositionDuration || duration || value)
+    );
+    compositionTimeRef.current = next;
+
+    const clip = clipAtCompositionTime(next);
 
     if (videoRef.current) {
-      videoRef.current.currentTime = next;
+      if (clip) {
+        videoRef.current.playbackRate = clip.speed;
+        videoRef.current.currentTime =
+          clip.sourceStart + (next - clip.start) * clip.speed;
+      } else {
+        videoRef.current.playbackRate = speed;
+        videoRef.current.currentTime = next;
+      }
     }
 
     if (audioRef.current) {
@@ -418,6 +483,123 @@ export default function Home() {
 
   function updateEffect(key: keyof Effects, value: number) {
     setEffects((current) => ({ ...current, [key]: value }));
+  }
+
+  function applyFilter(name: string, intensity: number) {
+    const amount = intensity / 100;
+    const next = { ...defaults };
+    switch (name) {
+      case "Warm": next.sepia = 35 * amount; next.saturation = 80 + 20 * amount; break;
+      case "Cool": next.saturation = 85 + 15 * amount; next.contrast = 105 * amount + 95; break;
+      case "Cinematic": next.contrast = 100 + 25 * amount; next.saturation = 100 - 15 * amount; next.vignette = 25 * amount; break;
+      case "Vintage": next.sepia = 45 * amount; next.saturation = 100 - 25 * amount; next.grain = 20 * amount; break;
+      case "Film": next.grain = 35 * amount; next.contrast = 100 + 10 * amount; break;
+      case "Moody": next.brightness = 100 - 18 * amount; next.contrast = 100 + 25 * amount; next.saturation = 100 - 15 * amount; break;
+      case "Dramatic": next.contrast = 100 + 45 * amount; next.saturation = 100 + 10 * amount; next.vignette = 35 * amount; break;
+      case "Black and White": next.grayscale = 100 * amount; break;
+      case "Fade": next.brightness = 100 + 12 * amount; next.contrast = 100 - 25 * amount; next.saturation = 100 - 20 * amount; break;
+      case "Vivid": next.saturation = 100 + 50 * amount; next.contrast = 100 + 15 * amount; break;
+      case "Soft": next.blur = 3 * amount; next.contrast = 100 - 10 * amount; break;
+      case "Golden": next.sepia = 25 * amount; next.brightness = 100 + 8 * amount; next.saturation = 100 + 15 * amount; break;
+      case "Night": next.brightness = 100 - 30 * amount; next.saturation = 100 - 20 * amount; next.contrast = 100 + 15 * amount; break;
+      case "Urban": next.contrast = 100 + 30 * amount; next.saturation = 100 - 30 * amount; next.grain = 10 * amount; break;
+      case "Portrait": next.brightness = 100 + 6 * amount; next.contrast = 100 + 5 * amount; next.saturation = 100 + 8 * amount; break;
+    }
+    setEffects(next);
+    setSelectedFilter(name);
+    setFilterIntensity(intensity);
+  }
+
+  function updateSpeed(value: number) {
+    setSpeed(value);
+    setTracks((current) =>
+      current.map((track) =>
+        track.type === "video"
+          ? {
+              ...track,
+              clips: track.clips.map((clip) => ({ ...clip, speed: value })),
+            }
+          : track
+      )
+    );
+  }
+
+  function applyEffect(effectKey: string) {
+    if (!selectedClip || selectedClip.type !== "video") {
+      alert("Select a video clip before applying an effect.");
+      return;
+    }
+
+    const definition = effectLibrary.find((effect) => effect.key === effectKey);
+    if (!definition) return;
+
+    const applied = makeAppliedEffect(definition);
+    setSelectedAppliedEffectId(applied.id);
+    applyTracks((current) =>
+      current.map((track) => ({
+        ...track,
+        clips: track.clips.map((clip) =>
+          clip.id === selectedClip.id
+            ? { ...clip, effects: [...clip.effects, applied] }
+            : clip
+        ),
+      }))
+    );
+  }
+
+  function updateAppliedEffect(effectId: string, updates: Partial<AppliedEffect>) {
+    if (!selectedClip) return;
+    applyTracks((current) =>
+      current.map((track) => ({
+        ...track,
+        clips: track.clips.map((clip) =>
+          clip.id === selectedClip.id
+            ? {
+                ...clip,
+                effects: clip.effects.map((effect) =>
+                  effect.id === effectId ? { ...effect, ...updates } : effect
+                ),
+              }
+            : clip
+        ),
+      }))
+    );
+  }
+
+  function removeAppliedEffect(effectId: string) {
+    if (!selectedClip) return;
+    applyTracks((current) =>
+      current.map((track) => ({
+        ...track,
+        clips: track.clips.map((clip) =>
+          clip.id === selectedClip.id
+            ? { ...clip, effects: clip.effects.filter((effect) => effect.id !== effectId) }
+            : clip
+        ),
+      }))
+    );
+  }
+
+  function moveAppliedEffect(effectId: string, direction: -1 | 1) {
+    if (!selectedClip) return;
+    applyTracks((current) =>
+      current.map((track) =>
+        track.clips.some((clip) => clip.id === selectedClip.id)
+          ? {
+              ...track,
+              clips: track.clips.map((clip) => {
+                if (clip.id !== selectedClip.id) return clip;
+                const index = clip.effects.findIndex((effect) => effect.id === effectId);
+                const nextIndex = index + direction;
+                if (index < 0 || nextIndex < 0 || nextIndex >= clip.effects.length) return clip;
+                const effects = [...clip.effects];
+                [effects[index], effects[nextIndex]] = [effects[nextIndex], effects[index]];
+                return { ...clip, effects };
+              }),
+            }
+          : track
+      )
+    );
   }
 
   function addText() {
@@ -480,8 +662,73 @@ export default function Home() {
       (clip) => clip.id === selectedClipId
     ) ?? null;
 
+  const previewClip = videoClips.find(
+    (clip) =>
+      currentTime >= clip.start &&
+      currentTime < clip.start + clip.duration
+  ) ?? selectedClip;
+  const clipProgress = previewClip
+    ? ((currentTime - previewClip.start) / previewClip.duration) * 100
+    : 0;
+  const activePreviewEffects = (previewClip?.effects ?? []).filter(
+    (effect) => clipProgress <= effect.duration
+  );
+  const appliedPreviewStyle = effectPreviewStyle(activePreviewEffects);
+
+  const compositionDuration = videoClips.reduce(
+    (end, clip) => Math.max(end, clip.start + clip.duration),
+    0
+  );
+
+  function clipAtCompositionTime(value: number) {
+    return videoClips.find(
+      (clip) =>
+        value >= clip.start - 0.001 &&
+        value < clip.start + clip.duration - 0.001
+    );
+  }
+
+  function applyTracks(
+    updater: (current: TimelineTrack[]) => TimelineTrack[],
+    nextSelectedClipId?: string | null
+  ) {
+    setTracks((current) => {
+      const next = updater(current);
+      setPastTracks((history) => [...history, current]);
+      setFutureTracks([]);
+      return next;
+    });
+
+    if (nextSelectedClipId !== undefined) {
+      setSelectedClipId(nextSelectedClipId);
+    }
+  }
+
+  function undo() {
+    const previous = pastTracks[pastTracks.length - 1];
+    if (!previous) return;
+
+    setPastTracks((history) => history.slice(0, -1));
+    setFutureTracks((history) => [...history, tracks]);
+    setTracks(previous);
+    setSelectedClipId(previous.flatMap((track) => track.clips)[0]?.id ?? null);
+  }
+
+  function redo() {
+    const next = futureTracks[futureTracks.length - 1];
+    if (!next) return;
+
+    setFutureTracks((history) => history.slice(0, -1));
+    setPastTracks((history) => [...history, tracks]);
+    setTracks(next);
+    setSelectedClipId(next.flatMap((track) => track.clips)[0]?.id ?? null);
+  }
+
   function splitSelectedClip() {
-    if (!selectedClip || selectedClip.type !== "video") return;
+    if (!selectedClip || selectedClip.type !== "video") {
+      alert("Select a video clip before splitting.");
+      return;
+    }
 
     const splitAt = currentTime;
     const clipEnd = selectedClip.start + selectedClip.duration;
@@ -495,6 +742,7 @@ export default function Home() {
     }
 
     const firstDuration = splitAt - selectedClip.start;
+    const sourceOffset = firstDuration * selectedClip.speed;
 
     const secondClip: TimelineClip = {
       ...selectedClip,
@@ -502,10 +750,10 @@ export default function Home() {
       name: selectedClip.name + " (Split)",
       start: splitAt,
       duration: selectedClip.duration - firstDuration,
-      sourceStart: selectedClip.sourceStart + firstDuration,
+      sourceStart: selectedClip.sourceStart + sourceOffset,
     };
 
-    setTracks((current) =>
+    applyTracks((current) =>
       current.map((track) => ({
         ...track,
         clips: track.clips.flatMap((clip) =>
@@ -513,10 +761,9 @@ export default function Home() {
             ? [{ ...clip, duration: firstDuration }, secondClip]
             : [clip]
         ),
-      }))
-    );
+      })), secondClip.id);
 
-    setSelectedClipId(secondClip.id);
+    seek(splitAt);
   }
 
   function duplicateSelectedClip() {
@@ -529,28 +776,22 @@ export default function Home() {
       start: selectedClip.start + selectedClip.duration,
     };
 
-    setTracks((current) =>
+    applyTracks((current) =>
       current.map((track) =>
         track.clips.some((clip) => clip.id === selectedClip.id)
           ? { ...track, clips: [...track.clips, duplicate] }
           : track
-      )
-    );
-
-    setSelectedClipId(duplicate.id);
+      ), duplicate.id);
   }
 
   function deleteSelectedClip() {
     if (!selectedClip) return;
 
-    setTracks((current) =>
+    applyTracks((current) =>
       current.map((track) => ({
         ...track,
         clips: track.clips.filter((clip) => clip.id !== selectedClip.id),
-      }))
-    );
-
-    setSelectedClipId(null);
+      })), null);
   }
 
   function trimSelectedClipStart() {
@@ -565,7 +806,7 @@ export default function Home() {
 
     const removed = currentTime - selectedClip.start;
 
-    setTracks((current) =>
+    applyTracks((current) =>
       current.map((track) => ({
         ...track,
         clips: track.clips.map((clip) =>
@@ -573,7 +814,7 @@ export default function Home() {
             ? {
                 ...clip,
                 start: currentTime,
-                sourceStart: clip.sourceStart + removed,
+                sourceStart: clip.sourceStart + removed * clip.speed,
                 duration: clip.duration - removed,
               }
             : clip
@@ -592,7 +833,7 @@ export default function Home() {
       return;
     }
 
-    setTracks((current) =>
+    applyTracks((current) =>
       current.map((track) => ({
         ...track,
         clips: track.clips.map((clip) =>
@@ -617,6 +858,8 @@ export default function Home() {
         start: clip.start,
         duration: clip.duration,
         sourceStart: clip.sourceStart,
+        speed: clip.speed,
+        effects: clip.effects,
         color: clip.color,
       }));
 
@@ -675,7 +918,10 @@ export default function Home() {
           <button onClick={() => setRatio("auto")}>Reset</button>
         </div>
 
-        <div className="sc-preview-stage">
+        <div
+          ref={previewStageRef}
+          className={`sc-preview-stage ${isFullscreen ? "is-fullscreen" : ""}`}
+        >
           {videoUrl ? (
             <div
               className="sc-video-canvas"
@@ -688,7 +934,16 @@ export default function Home() {
               <video
                 ref={videoRef}
                 src={videoUrl}
-                style={previewStyle}
+                playsInline
+                controls={false}
+                style={{
+                  ...previewStyle,
+                  filter:
+                    appliedPreviewStyle.filter === "none"
+                      ? previewStyle.filter
+                      : `${previewStyle.filter} ${appliedPreviewStyle.filter}`,
+                  transform: appliedPreviewStyle.transform,
+                }}
                 onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)}
                 onEnded={() => setPlaying(false)}
@@ -701,9 +956,27 @@ export default function Home() {
                     addVideoToTimeline(value);
                   }
                 }}
-                onTimeUpdate={(event) =>
-                  setCurrentTime(event.currentTarget.currentTime)
-                }
+                onTimeUpdate={(event) => {
+                  const sourceTime = event.currentTarget.currentTime;
+                  const clip = videoClips.find(
+                    (item) =>
+                      sourceTime >= item.sourceStart - 0.03 &&
+                      sourceTime <
+                        item.sourceStart + item.duration * item.speed + 0.03
+                  );
+
+                  const next = clip
+                    ? clip.start +
+                      (sourceTime - clip.sourceStart) / clip.speed
+                    : sourceTime;
+
+                  compositionTimeRef.current = next;
+                  setCurrentTime(Math.max(0, next));
+
+                  if (clip && event.currentTarget.playbackRate !== clip.speed) {
+                    event.currentTarget.playbackRate = clip.speed;
+                  }
+                }}
               />
 
               {overlayUrl && overlayVisible && (
@@ -787,6 +1060,17 @@ export default function Home() {
               <strong>Add a video</strong>
             </button>
           )}
+
+          {videoUrl && (
+            <button
+              className="sc-fullscreen-button"
+              onClick={() => void toggleFullscreen()}
+              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            >
+              {isFullscreen ? "×" : "⛶"}
+            </button>
+          )}
         </div>
 
         <div className="sc-playback-bar">
@@ -868,6 +1152,14 @@ export default function Home() {
                   disabled={!selectedClip || selectedClip.type !== "video"}
                 >
                   Trim end here
+                </button>
+
+                <button onClick={undo} disabled={!pastTracks.length}>
+                  Undo
+                </button>
+
+                <button onClick={redo} disabled={!futureTracks.length}>
+                  Redo
                 </button>
               </div>
 
@@ -1087,85 +1379,125 @@ export default function Home() {
 
           {activeTool === "Effects" && (
             <div className="sc-tool-panel-content">
-              {effectControls.slice(3).map((control) => (
-                <div className="sc-control" key={control.key}>
-                  <label>
-                    {control.label}
-                    <output>
-                      {effects[control.key]}{control.unit}
-                    </output>
-                  </label>
+              <div className="sc-effect-categories">
+                {effectCategories.map((category) => (
+                  <button
+                    key={category}
+                    className={effectCategory === category ? "active" : ""}
+                    onClick={() => setEffectCategory(category)}
+                  >
+                    {category}
+                  </button>
+                ))}
+              </div>
 
-                  <input
-                    type="range"
-                    min={control.min}
-                    max={control.max}
-                    value={effects[control.key]}
-                    disabled={!videoUrl}
-                    onChange={(event) =>
-                      updateEffect(control.key, Number(event.target.value))
-                    }
-                  />
+              <div className="sc-effect-grid">
+                {effectLibrary
+                  .filter((effect) => effect.category === effectCategory)
+                  .map((effect) => (
+                    <button
+                      key={effect.key}
+                      className="sc-effect-card"
+                      disabled={!videoUrl || !selectedClip}
+                      onClick={() => applyEffect(effect.key)}
+                      title={effect.description}
+                    >
+                      <span className={`sc-effect-preview sc-effect-${effect.kind}`} />
+                      <strong>{effect.name}</strong>
+                    </button>
+                  ))}
+              </div>
+
+              {selectedClip?.effects.length ? (
+                <div className="sc-applied-effects">
+                  <strong>Applied to {selectedClip.name}</strong>
+                  {selectedClip.effects.map((effect, index) => (
+                    <div
+                      key={effect.id}
+                      className={selectedAppliedEffectId === effect.id ? "sc-applied-effect active" : "sc-applied-effect"}
+                    >
+                      <button onClick={() => setSelectedAppliedEffectId(effect.id)}>
+                        <span>{effect.name}</span>
+                        <small>{Math.round(effect.intensity)}%</small>
+                      </button>
+                      <div className="sc-applied-actions">
+                        <button onClick={() => moveAppliedEffect(effect.id, -1)} disabled={index === 0} aria-label="Move effect up">↑</button>
+                        <button onClick={() => moveAppliedEffect(effect.id, 1)} disabled={index === selectedClip.effects.length - 1} aria-label="Move effect down">↓</button>
+                        <button onClick={() => removeAppliedEffect(effect.id)} aria-label={`Remove ${effect.name}`}>×</button>
+                      </div>
+                    </div>
+                  ))}
+
+                  {selectedClip.effects.map((effect) =>
+                    selectedAppliedEffectId === effect.id ? (
+                      <div className="sc-effect-settings" key={`${effect.id}-settings`}>
+                        <strong>{effect.name} settings</strong>
+                        {(["intensity", "duration", "speed", "scale", "direction"] as const)
+                          .filter((control) => {
+                            const definition = effectLibrary.find((item) => item.key === effect.key);
+                            return definition?.controls.includes(control);
+                          })
+                          .map((control) => (
+                            <label key={control}>
+                              {control[0].toUpperCase() + control.slice(1)}
+                              <output>{Math.round(effect[control])}%</output>
+                              <input
+                                type="range"
+                                min={control === "direction" ? -100 : 0}
+                                max="100"
+                                value={effect[control]}
+                                onChange={(event) =>
+                                  updateAppliedEffect(effect.id, { [control]: Number(event.target.value) })
+                                }
+                              />
+                            </label>
+                          ))}
+                      </div>
+                    ) : null
+                  )}
                 </div>
-              ))}
+              ) : (
+                <p>Select a clip, then tap an effect to apply it.</p>
+              )}
             </div>
           )}
 
           {activeTool === "Filters" && (
             <div className="sc-tool-panel-content">
-              <button onClick={() => setEffects(defaults)} disabled={!videoUrl}>
-                Original
-              </button>
+              <div className="sc-filter-grid">
+                {filterLooks.map((filter) => (
+                  <button
+                    key={filter}
+                    className={selectedFilter === filter ? "active" : ""}
+                    disabled={!videoUrl}
+                    onClick={() => applyFilter(filter, filterIntensity)}
+                  >
+                    {filter}
+                  </button>
+                ))}
+              </div>
 
-              <button
-                disabled={!videoUrl}
-                onClick={() =>
-                  setEffects((current) => ({
-                    ...current,
-                    saturation: 125,
-                    contrast: 110,
-                  }))
-                }
-              >
-                Vivid
-              </button>
+              <div className="sc-control">
+                <label>
+                  {selectedFilter} intensity
+                  <output>{Math.round(filterIntensity)}%</output>
+                </label>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={filterIntensity}
+                  disabled={!videoUrl}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    setFilterIntensity(value);
+                    applyFilter(selectedFilter, value);
+                  }}
+                />
+              </div>
 
-              <button
-                disabled={!videoUrl}
-                onClick={() =>
-                  setEffects((current) => ({
-                    ...current,
-                    sepia: 35,
-                    saturation: 80,
-                  }))
-                }
-              >
-                Warm
-              </button>
-
-              <button
-                disabled={!videoUrl}
-                onClick={() =>
-                  setEffects((current) => ({
-                    ...current,
-                    grayscale: 100,
-                  }))
-                }
-              >
-                B&W
-              </button>
-
-              <button
-                disabled={!videoUrl}
-                onClick={() =>
-                  setEffects((current) => ({
-                    ...current,
-                    saturation: 150,
-                    brightness: 110,
-                  }))
-                }
-              >
-                Bright
+              <button onClick={() => applyFilter("Natural", 0)} disabled={!videoUrl}>
+                Reset filter
               </button>
             </div>
           )}
@@ -1301,7 +1633,7 @@ export default function Home() {
                   step="0.05"
                   value={speed}
                   disabled={!videoUrl}
-                  onChange={(event) => setSpeed(Number(event.target.value))}
+                  onChange={(event) => updateSpeed(Number(event.target.value))}
                 />
               </div>
 
@@ -1311,7 +1643,7 @@ export default function Home() {
                     key={value}
                     className={speed === value ? "active" : ""}
                     disabled={!videoUrl}
-                    onClick={() => setSpeed(value)}
+                    onClick={() => updateSpeed(value)}
                   >
                     {value}x
                   </button>
