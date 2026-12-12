@@ -1,15 +1,15 @@
 
-/* SCANTY CUT — CapCut-inspired editing workspace */
-
 :root {
-  --cut-bg: #171719;
-  --cut-panel: #202023;
-  --cut-panel-light: #29292d;
-  --cut-border: #38383d;
-  --cut-text: #f5f5f7;
-  --cut-muted: #a3a3aa;
-  --cut-accent: #a9e85b;
-  --cut-blue: #6ba8ff;
+  color-scheme: dark;
+  --sc-bg: #101014;
+  --sc-panel: #19191f;
+  --sc-panel-2: #222229;
+  --sc-panel-3: #2d2d35;
+  --sc-border: #383840;
+  --sc-text: #f5f5f7;
+  --sc-muted: #96969f;
+  --sc-accent: #8b8bff;
+  --sc-blue: #4c9aff;
 }
 
 * {
@@ -18,80 +18,94 @@
 
 html,
 body {
+  width: 100%;
   min-height: 100%;
   margin: 0;
+  background: var(--sc-bg);
+  color: var(--sc-text);
 }
 
 body {
-  background: var(--cut-bg);
-  color: var(--cut-text);
+  overflow: hidden;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 button,
-input,
-select {
+input {
   font: inherit;
 }
 
 button {
+  color: inherit;
   cursor: pointer;
 }
 
 button:disabled,
 input:disabled {
   cursor: not-allowed;
-  opacity: .45;
+  opacity: .4;
 }
 
-.app-shell.capcut-editor {
+.sc-editor {
   width: 100%;
   height: 100dvh;
-  min-height: 560px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--cut-bg);
-  color: var(--cut-text);
+  background: var(--sc-bg);
+  color: var(--sc-text);
 }
 
-/* Top navigation */
+/* Top project bar */
 
-.capcut-topbar {
+.sc-topbar {
+  z-index: 10;
   flex: 0 0 58px;
-  height: 58px;
+  min-height: 58px;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 18px;
   padding: 0 20px;
-  background: #202023;
-  border-bottom: 1px solid var(--cut-border);
+  background: #19191e;
+  border-bottom: 1px solid #303039;
 }
 
-.editor-back {
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #eee;
-  font-size: 30px;
-  line-height: 1;
+.sc-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 0 0 auto;
 }
 
-.editor-back:hover {
-  background: #343438;
+.sc-brand-mark {
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--sc-accent);
+  color: #111116;
+  font-size: 18px;
+  font-weight: 900;
 }
 
-.capcut-project-name {
+.sc-brand strong {
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: .7px;
+}
+
+.sc-project-title {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 3px;
-  flex: 1;
+  overflow: hidden;
 }
 
-.capcut-project-name strong {
-  max-width: 360px;
+.sc-project-title span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -99,69 +113,201 @@ input:disabled {
   font-weight: 600;
 }
 
-.capcut-project-name small {
-  color: var(--cut-muted);
+.sc-project-title small {
+  color: var(--sc-muted);
   font-size: 10px;
-  letter-spacing: 1.2px;
 }
 
-.capcut-topbar .top-actions {
+.sc-top-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
-.capcut-topbar .button {
+.sc-button {
   min-height: 36px;
-  padding: 0 19px;
-  border-radius: 8px;
+  padding: 0 17px;
+  border-radius: 7px;
   font-size: 12px;
   font-weight: 650;
+  transition: background .15s ease;
 }
 
-.capcut-topbar .button-secondary {
-  color: #eee;
-  background: #37373c;
-  border: 1px solid #49494f;
+.sc-button-muted {
+  background: #303039;
+  border: 1px solid #45454f;
+  color: #f5f5f7;
 }
 
-.capcut-topbar .button-primary {
-  color: #171717;
-  background: var(--cut-accent);
-  border: 1px solid var(--cut-accent);
+.sc-button-muted:hover {
+  background: #3b3b46;
 }
 
-/* Main preview */
+.sc-button-accent {
+  background: #8b8bff;
+  border: 1px solid #8b8bff;
+  color: #101016;
+}
 
-.capcut-preview-area {
+.sc-button-accent:hover {
+  background: #a1a1ff;
+}
+
+/* Desktop editing workspace */
+
+.sc-workspace {
   min-height: 0;
   flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  padding: 12px 22px 0;
-  background: #171719;
+  display: grid;
+  grid-template-columns: minmax(190px, 230px) minmax(320px, 1fr) minmax(220px, 285px);
+  overflow: hidden;
+  background: #111116;
 }
 
-.capcut-preview-toolbar {
-  height: 32px;
-  flex: 0 0 32px;
+.sc-media-sidebar,
+.sc-inspector {
+  min-width: 0;
+  overflow-y: auto;
+  background: #19191f;
+}
+
+.sc-media-sidebar {
+  border-right: 1px solid var(--sc-border);
+}
+
+.sc-sidebar-tabs {
+  height: 45px;
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--sc-border);
+}
+
+.sc-sidebar-tabs button {
+  position: relative;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--sc-muted);
+  font-size: 12px;
+}
+
+.sc-sidebar-tabs button.selected {
+  color: #fff;
+}
+
+.sc-sidebar-tabs button.selected::after {
+  position: absolute;
+  right: 18px;
+  bottom: 0;
+  left: 18px;
+  height: 2px;
+  background: var(--sc-accent);
+  content: "";
+}
+
+.sc-sidebar-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #ddd;
+  padding: 16px 14px 12px;
   font-size: 12px;
 }
 
-.capcut-preview-toolbar button {
-  padding: 5px 12px;
-  border: 1px solid #45454a;
+.sc-sidebar-heading button {
+  width: 27px;
+  height: 27px;
+  border: 0;
   border-radius: 6px;
-  background: #29292d;
-  color: #eee;
+  background: #34343e;
+  font-size: 19px;
+}
+
+.sc-import-tile {
+  width: calc(100% - 28px);
+  min-height: 112px;
+  margin: 0 14px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  border: 1px dashed #555561;
+  border-radius: 8px;
+  background: #222229;
+}
+
+.sc-import-tile > span {
+  font-size: 26px;
+  color: var(--sc-accent);
+}
+
+.sc-import-tile strong {
+  font-size: 12px;
+}
+
+.sc-import-tile small {
+  color: var(--sc-muted);
+  font-size: 10px;
+}
+
+.sc-media-item {
+  width: calc(100% - 28px);
+  margin: 0 14px 12px;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border: 1px solid #42424c;
+  border-radius: 7px;
+  background: #25252d;
+  text-align: left;
+  font-size: 10px;
+}
+
+.sc-media-item video {
+  width: 100%;
+  height: 82px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+/* Center preview workspace */
+
+.sc-center-workspace {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #101014;
+}
+
+.sc-preview-toolbar {
+  height: 38px;
+  flex: 0 0 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 15px;
+  color: #c9c9d0;
   font-size: 11px;
 }
 
-.capcut-preview-stage {
+.sc-preview-toolbar > div {
+  display: flex;
+  gap: 7px;
+}
+
+.sc-preview-toolbar button {
+  padding: 5px 9px;
+  border: 1px solid #41414a;
+  border-radius: 5px;
+  background: #25252c;
+  color: #dddde4;
+  font-size: 10px;
+}
+
+.sc-preview-stage {
   position: relative;
   min-height: 130px;
   flex: 1 1 auto;
@@ -169,642 +315,580 @@ input:disabled {
   justify-content: center;
   align-items: center;
   overflow: hidden;
-  border: 1px solid #303035;
-  border-radius: 8px;
-  background:
-    radial-gradient(circle at center, #303034 0, #1a1a1d 60%, #111113 100%);
+  background-color: #09090c;
+  background-image:
+    linear-gradient(45deg, #17171d 25%, transparent 25%),
+    linear-gradient(-45deg, #17171d 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #17171d 75%),
+    linear-gradient(-45deg, transparent 75%, #17171d 75%);
+  background-size: 18px 18px;
+  background-position: 0 0, 0 9px, 9px -9px, -9px 0;
 }
 
-.capcut-preview-stage .video-frame {
-  position: relative;
+.sc-video-canvas {
+  width: auto;
   height: 100%;
   max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  justify-content: center;
+  align-items: center;
   overflow: hidden;
-  background: #080808;
+  background: #000;
 }
 
-.capcut-preview-stage video {
+.sc-video-canvas video {
   display: block;
   width: 100%;
   height: 100%;
   object-position: center;
 }
 
-.capcut-empty {
+.sc-empty-preview {
+  width: 100%;
+  height: 100%;
+  min-height: 160px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  padding: 20px;
-  text-align: center;
+  gap: 9px;
+  border: 0;
+  background: transparent;
+  color: #eeeef3;
 }
 
-.capcut-empty .preview-empty-icon {
-  width: 52px;
-  height: 52px;
+.sc-empty-plus {
+  width: 45px;
+  height: 45px;
   display: grid;
   place-items: center;
-  margin-bottom: 12px;
-  border-radius: 15px;
-  background: #35353a;
-  color: var(--cut-accent);
-  font-size: 25px;
+  border-radius: 50%;
+  background: #292932;
+  color: var(--sc-accent);
+  font-size: 27px;
 }
 
-.capcut-empty h2 {
-  margin: 0 0 7px;
-  color: #f5f5f5;
-  font-size: 19px;
-  font-weight: 650;
+.sc-empty-preview strong {
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.capcut-empty p {
-  margin: 0 0 16px;
-  color: var(--cut-muted);
-  font-size: 12px;
-}
-
-.capcut-empty .button {
-  min-height: 38px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--cut-accent);
-  color: #171717;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-/* Playback controls */
-
-.capcut-playback {
-  min-height: 52px;
-  flex: 0 0 52px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  color: #bbb;
+.sc-empty-preview small {
+  color: var(--sc-muted);
   font-size: 11px;
 }
 
-.capcut-playback button {
-  width: 31px;
-  height: 31px;
+/* Preview transport controls */
+
+.sc-playback-bar {
+  min-height: 48px;
+  flex: 0 0 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  border-top: 1px solid #282830;
+  color: #bcbcc5;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-playback-bar button {
+  width: 29px;
+  height: 29px;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #eee;
-  font-size: 16px;
-}
-
-.capcut-playback button:hover {
-  background: #343438;
-}
-
-.capcut-playback .capcut-play-button {
-  width: 37px;
-  height: 37px;
-  background: #f2f2f2;
-  color: #171717;
+  color: #ededf2;
   font-size: 14px;
+}
+
+.sc-playback-bar button:hover {
+  background: #303039;
+}
+
+.sc-playback-bar .sc-play-button {
+  width: 36px;
+  height: 36px;
+  background: #ededf2;
+  color: #15151a;
+}
+
+/* Right properties inspector */
+
+.sc-inspector {
+  border-left: 1px solid var(--sc-border);
+}
+
+.sc-inspector-heading {
+  height: 45px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 13px;
+  border-bottom: 1px solid var(--sc-border);
+  font-size: 12px;
+}
+
+.sc-inspector-heading button {
+  width: 25px;
+  height: 25px;
+  border: 0;
+  border-radius: 50%;
+  background: #35353e;
+  color: #eee;
+  font-size: 18px;
+}
+
+.sc-inspector-empty {
+  padding: 20px 15px;
+  color: var(--sc-muted);
+  font-size: 11px;
+}
+
+.sc-inspector-content {
+  padding: 16px 14px;
+}
+
+.sc-control {
+  margin-bottom: 20px;
+}
+
+.sc-control > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.sc-control label {
+  color: #e4e4eb;
+  font-size: 12px;
+}
+
+.sc-control output {
+  color: var(--sc-accent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-control input[type="range"] {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--sc-accent);
+  cursor: pointer;
+}
+
+.sc-reset-button {
+  min-height: 32px;
+  padding: 0 13px;
+  border: 1px solid #4b4b56;
+  border-radius: 6px;
+  background: #303039;
+  color: #eee;
+  font-size: 11px;
+}
+
+.sc-large-import {
+  width: 100%;
+  min-height: 42px;
+  border: 1px dashed #626272;
+  border-radius: 7px;
+  background: #292932;
+  color: #eee;
+  font-size: 12px;
+}
+
+.sc-file-name {
+  overflow-wrap: anywhere;
+  color: var(--sc-muted);
+  font-size: 11px;
+}
+
+.sc-speed-grid,
+.sc-ratio-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.sc-speed-grid button,
+.sc-ratio-grid button {
+  min-height: 34px;
+  border: 1px solid #42424c;
+  border-radius: 6px;
+  background: #292932;
+  color: #dddde5;
+  font-size: 11px;
+}
+
+.sc-speed-grid button.selected,
+.sc-ratio-grid button.selected {
+  border-color: var(--sc-accent);
+  background: #35354a;
+  color: #c6c6ff;
+}
+
+.sc-section-label {
+  display: block;
+  margin: 5px 0 10px;
+  color: #e6e6ec;
+  font-size: 12px;
 }
 
 /* Timeline */
 
-.capcut-timeline-area {
-  flex: 0 0 270px;
-  min-height: 190px;
-  max-height: 310px;
+.sc-timeline-workspace {
+  z-index: 2;
+  flex: 0 0 240px;
+  min-height: 150px;
   display: flex;
   flex-direction: column;
-  padding: 10px 16px 12px;
   overflow: hidden;
-  background: #202023;
-  border-top: 1px solid #37373c;
+  padding: 8px 13px 10px;
+  background: #19191f;
+  border-top: 1px solid #35353e;
 }
 
-.capcut-timeline-heading {
+.sc-timeline-top {
   height: 27px;
   flex: 0 0 27px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #eee;
-  font-size: 12px;
+  color: #eeeef3;
+  font-size: 11px;
 }
 
-.capcut-timeline-heading span {
-  color: var(--cut-muted);
+.sc-timeline-top span {
+  color: var(--sc-muted);
   font-size: 10px;
 }
 
-.capcut-scrubber {
-  height: 15px;
-  flex: 0 0 15px;
+.sc-timeline-scrubber {
+  min-height: 22px;
+  flex: 0 0 22px;
   display: flex;
   align-items: center;
+  gap: 10px;
+  color: #aaaab4;
+  font-size: 9px;
 }
 
-.capcut-scrubber input {
-  width: 100%;
+.sc-timeline-scrubber input {
+  flex: 1;
+  min-width: 0;
   height: 4px;
-  accent-color: var(--cut-accent);
-  cursor: pointer;
+  accent-color: var(--sc-accent);
 }
 
-.capcut-timeline-area .timeline-section,
-.capcut-timeline-area .scanty-timeline {
+.sc-timeline-workspace .timeline-section,
+.sc-timeline-workspace .scanty-timeline {
   min-height: 0;
   flex: 1 1 auto;
-  overflow: hidden;
+  overflow: auto;
   padding: 4px 0;
   background: transparent;
   border: 0;
 }
 
-.capcut-timeline-area .timeline-header {
-  margin-bottom: 7px;
-}
+/* Bottom tools */
 
-.capcut-timeline-area .timeline-scroll {
-  min-height: 80px;
-  max-height: 100%;
-  overflow: auto;
-}
-
-/* Editing tool panel */
-
-.capcut-tool-area {
-  position: relative;
-  z-index: 5;
-  flex: 0 0 auto;
-  background: #202023;
-  border-top: 1px solid #39393e;
-}
-
-.capcut-edit-panel {
-  max-height: 270px;
-  overflow-y: auto;
-  padding: 13px 22px 17px;
-  background: #29292d;
-  border-bottom: 1px solid #424248;
-}
-
-.capcut-panel-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  color: #f5f5f5;
-  font-size: 14px;
-}
-
-.capcut-panel-heading button {
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 50%;
-  background: #414146;
-  color: #fff;
-  font-size: 21px;
-}
-
-.capcut-controls {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 13px 28px;
-}
-
-.capcut-controls .control {
-  min-width: 0;
-  margin: 0;
-}
-
-.capcut-controls .control-label {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 9px;
-  color: #eee;
-  font-size: 12px;
-}
-
-.capcut-controls .control-label output {
-  color: var(--cut-accent);
-  font-variant-numeric: tabular-nums;
-}
-
-.capcut-controls input[type="range"],
-.capcut-speed-panel input[type="range"] {
-  width: 100%;
-  accent-color: var(--cut-accent);
-}
-
-.capcut-controls .reset-all-button {
-  align-self: end;
-  min-height: 35px;
-  border: 1px solid #55555b;
-  border-radius: 7px;
-  background: #39393e;
-  color: #eee;
-  font-size: 11px;
-}
-
-.capcut-speed-panel,
-.capcut-format-panel {
-  max-width: 760px;
-}
-
-.capcut-speed-panel .control-label {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 12px;
-  font-size: 13px;
-}
-
-.capcut-speed-panel output {
-  color: var(--cut-accent);
-}
-
-.capcut-speed-presets,
-.capcut-ratio-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 13px;
-}
-
-.capcut-speed-presets button,
-.capcut-ratio-list button {
-  min-width: 58px;
-  min-height: 34px;
-  padding: 0 12px;
-  border: 1px solid #48484e;
-  border-radius: 7px;
-  background: #37373c;
-  color: #eee;
-  font-size: 11px;
-}
-
-.capcut-speed-presets button.selected,
-.capcut-ratio-list button.selected {
-  border-color: var(--cut-accent);
-  background: #39472c;
-  color: #d9ffae;
-}
-
-.capcut-format-panel > strong {
-  display: block;
-  margin-top: 13px;
-  font-size: 12px;
-}
-
-/* Bottom editing dock */
-
-.capcut-tool-dock {
-  min-height: 70px;
+.sc-mobile-tools {
+  z-index: 15;
+  flex: 0 0 72px;
+  min-height: 72px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 7px 12px;
+  padding: 5px 10px;
   overflow-x: auto;
-  background: #202023;
+  background: #19191f;
+  border-top: 1px solid #35353e;
   scrollbar-width: none;
 }
 
-.capcut-tool-dock::-webkit-scrollbar {
+.sc-mobile-tools::-webkit-scrollbar {
   display: none;
 }
 
-.capcut-tool-dock button {
-  min-width: 76px;
-  height: 55px;
+.sc-mobile-tools button {
+  flex: 1 1 0;
+  min-width: 65px;
+  height: 58px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   gap: 5px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
-  color: #bcbcc3;
+  color: #b8b8c2;
 }
 
-.capcut-tool-dock button > span {
+.sc-mobile-tools button span {
   font-size: 21px;
   line-height: 22px;
 }
 
-.capcut-tool-dock button small {
+.sc-mobile-tools button small {
   color: inherit;
   font-size: 10px;
 }
 
-.capcut-tool-dock button.active {
-  background: #38383e;
-  color: var(--cut-accent);
+.sc-mobile-tools button.selected {
+  background: #343440;
+  color: #b6b6ff;
 }
 
-.hidden-input {
+.sc-hidden-input {
   display: none !important;
 }
 
-/* Desktop editor layout */
+/* Export panel compatibility */
 
-@media (min-width: 900px) {
-  .capcut-preview-area {
-    padding-left: 8%;
-    padding-right: 8%;
+.sc-editor [role="dialog"],
+.sc-editor .export-panel {
+  z-index: 50;
+}
+
+/* Tablet */
+
+@media (max-width: 1050px) and (min-width: 701px) {
+  .sc-workspace {
+    grid-template-columns: 165px minmax(250px, 1fr) 220px;
   }
 
-  .capcut-preview-stage {
-    min-height: 180px;
+  .sc-topbar {
+    padding: 0 12px;
+    gap: 12px;
   }
 
-  .capcut-timeline-area {
-    flex-basis: 290px;
-    padding-left: 24px;
-    padding-right: 24px;
-  }
-
-  .capcut-tool-dock {
-    justify-content: flex-start;
-    padding-left: 25px;
-  }
-
-  .capcut-tool-dock button {
-    min-width: 88px;
+  .sc-timeline-workspace {
+    flex-basis: 220px;
   }
 }
 
-/* iPhone and compact screens */
+/* Mobile editor */
 
 @media (max-width: 700px) {
   html,
   body {
-    width: 100%;
     height: 100%;
     overflow: hidden;
     overscroll-behavior: none;
   }
 
-  .app-shell.capcut-editor {
+  .sc-editor {
     height: 100dvh;
     min-height: 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
 
-  .capcut-topbar {
-    flex-basis: 52px;
-    height: 52px;
-    min-height: 52px;
-    gap: 7px;
+  .sc-topbar {
+    flex: 0 0 49px;
+    min-height: 49px;
+    gap: 8px;
     padding: 0 9px;
   }
 
-  .editor-back {
-    width: 28px;
-    height: 32px;
-    font-size: 27px;
-  }
-
-  .capcut-project-name strong {
-    max-width: 150px;
-    font-size: 11px;
-  }
-
-  .capcut-project-name small {
-    font-size: 8px;
-  }
-
-  .capcut-topbar .top-actions {
+  .sc-brand {
     gap: 6px;
   }
 
-  .capcut-topbar .button {
+  .sc-brand-mark {
+    width: 24px;
+    height: 24px;
+    font-size: 15px;
+  }
+
+  .sc-brand strong {
+    font-size: 10px;
+    letter-spacing: .3px;
+  }
+
+  .sc-project-title {
+    display: none;
+  }
+
+  .sc-top-actions {
+    margin-left: auto;
+    gap: 6px;
+  }
+
+  .sc-button {
     min-height: 32px;
     padding: 0 12px;
+    border-radius: 6px;
     font-size: 10px;
   }
 
-  .capcut-preview-area {
+  .sc-workspace {
     min-height: 0;
     flex: 1 1 auto;
-    padding: 5px 7px 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: #101014;
   }
 
-  .capcut-preview-toolbar {
-    height: 24px;
-    flex-basis: 24px;
+  .sc-media-sidebar {
+    display: none;
+  }
+
+  .sc-center-workspace {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+
+  .sc-inspector {
+    display: none;
+  }
+
+  .sc-preview-toolbar {
+    height: 27px;
+    flex-basis: 27px;
+    padding: 0 10px;
     font-size: 10px;
   }
 
-  .capcut-preview-toolbar button {
-    padding: 4px 9px;
-    font-size: 10px;
+  .sc-preview-toolbar button {
+    padding: 4px 8px;
+    font-size: 9px;
   }
 
-  .capcut-preview-stage {
-    min-height: 110px;
-    border-radius: 5px;
+  .sc-preview-stage {
+    min-height: 120px;
+    flex: 1 1 auto;
   }
 
-  .capcut-preview-stage .video-frame {
+  .sc-video-canvas {
     max-width: 100%;
     max-height: 100%;
   }
 
-  .capcut-preview-stage video {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
+  .sc-empty-preview {
+    min-height: 120px;
+    gap: 7px;
   }
 
-  .capcut-empty .preview-empty-icon {
-    width: 40px;
-    height: 40px;
-    margin-bottom: 8px;
-    font-size: 19px;
+  .sc-empty-plus {
+    width: 38px;
+    height: 38px;
+    font-size: 23px;
   }
 
-  .capcut-empty h2 {
-    font-size: 15px;
+  .sc-empty-preview strong {
+    font-size: 12px;
   }
 
-  .capcut-empty p {
-    margin-bottom: 10px;
+  .sc-empty-preview small {
     font-size: 10px;
   }
 
-  .capcut-empty .button {
-    min-height: 33px;
-    font-size: 10px;
-  }
-
-  .capcut-playback {
-    min-height: 42px;
-    flex-basis: 42px;
-    gap: 13px;
+  .sc-playback-bar {
+    min-height: 38px;
+    flex-basis: 38px;
+    gap: 12px;
     font-size: 9px;
   }
 
-  .capcut-playback button {
-    width: 27px;
-    height: 27px;
-    font-size: 14px;
+  .sc-playback-bar button {
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
   }
 
-  .capcut-playback .capcut-play-button {
-    width: 32px;
-    height: 32px;
+  .sc-playback-bar .sc-play-button {
+    width: 31px;
+    height: 31px;
   }
 
-  .capcut-timeline-area {
+  .sc-timeline-workspace {
     flex: 0 0 220px;
     min-height: 170px;
-    max-height: 250px;
+    max-height: 32dvh;
     padding: 7px 8px 8px;
   }
 
-  .capcut-timeline-heading {
+  .sc-timeline-top {
     height: 23px;
     flex-basis: 23px;
     font-size: 10px;
   }
 
-  .capcut-scrubber {
-    height: 12px;
-    flex-basis: 12px;
+  .sc-timeline-scrubber {
+    min-height: 20px;
+    flex-basis: 20px;
   }
 
-  .capcut-timeline-area .timeline-header {
-    gap: 5px;
-  }
-
-  .capcut-timeline-area .timeline-header h2 {
-    font-size: 10px;
-  }
-
-  .capcut-timeline-area .timeline-toolbar {
-    gap: 4px;
-    overflow-x: auto;
-  }
-
-  .capcut-timeline-area .timeline-toolbar button {
-    flex: 0 0 auto;
-    min-height: 27px;
-    padding: 0 7px;
-    font-size: 9px;
-  }
-
-  .capcut-timeline-area .timeline-scroll {
+  .sc-timeline-workspace .timeline-section,
+  .sc-timeline-workspace .scanty-timeline {
     overflow: auto;
   }
 
-  .capcut-timeline-area .timeline-content {
-    min-width: 480px;
+  .sc-timeline-workspace .timeline-toolbar {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
   }
 
-  .capcut-tool-area {
+  .sc-timeline-workspace .timeline-toolbar button {
     flex: 0 0 auto;
-  }
-
-  .capcut-edit-panel {
-    max-height: 34dvh;
-    padding: 10px 13px 13px;
-  }
-
-  .capcut-panel-heading {
-    margin-bottom: 12px;
-    font-size: 12px;
-  }
-
-  .capcut-panel-heading button {
-    width: 27px;
-    height: 27px;
-    font-size: 18px;
-  }
-
-  .capcut-controls {
-    grid-template-columns: 1fr;
-    gap: 13px;
-  }
-
-  .capcut-controls .control-label {
-    margin-bottom: 5px;
-    font-size: 11px;
-  }
-
-  .capcut-controls input[type="range"],
-  .capcut-speed-panel input[type="range"] {
-    height: 5px;
-  }
-
-  .capcut-controls .reset-all-button {
-    min-height: 32px;
-  }
-
-  .capcut-speed-panel .control-label {
-    font-size: 11px;
-  }
-
-  .capcut-speed-presets,
-  .capcut-ratio-list {
-    gap: 6px;
-  }
-
-  .capcut-speed-presets button,
-  .capcut-ratio-list button {
-    min-width: 48px;
-    min-height: 31px;
+    min-height: 28px;
     padding: 0 8px;
     font-size: 10px;
   }
 
-  .capcut-tool-dock {
-    min-height: 66px;
-    height: 66px;
+  .sc-mobile-tools {
+    flex: 0 0 68px;
+    min-height: 68px;
     justify-content: flex-start;
-    gap: 2px;
-    padding: 5px 5px;
-    padding-bottom: max(5px, env(safe-area-inset-bottom));
+    gap: 1px;
+    padding: 4px 5px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
   }
 
-  .capcut-tool-dock button {
-    flex: 0 0 64px;
-    min-width: 64px;
-    height: 53px;
+  .sc-mobile-tools button {
+    flex: 0 0 66px;
+    min-width: 66px;
+    height: 57px;
     gap: 4px;
   }
 
-  .capcut-tool-dock button > span {
+  .sc-mobile-tools button span {
     font-size: 19px;
   }
 
-  .capcut-tool-dock button small {
+  .sc-mobile-tools button small {
     font-size: 9px;
   }
 }
 
 @media (max-width: 380px) {
-  .capcut-project-name strong {
-    max-width: 105px;
+  .sc-brand strong {
+    font-size: 9px;
   }
 
-  .capcut-topbar .button {
+  .sc-button {
     padding: 0 9px;
   }
 
-  .capcut-tool-dock button {
-    flex-basis: 59px;
-    min-width: 59px;
+  .sc-timeline-workspace {
+    flex-basis: 195px;
   }
 
-  .capcut-playback {
-    gap: 9px;
+  .sc-mobile-tools button {
+    flex-basis: 60px;
+    min-width: 60px;
   }
 }
