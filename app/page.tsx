@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -7,6 +8,9 @@ import {
   useRef,
   useState,
 } from "react";
+
+import ExportPanel from "@/components/ExportPanel";
+import { useVideoExport } from "@/hooks/useVideoExport";
 
 type EffectValues = {
   brightness: number;
@@ -52,6 +56,7 @@ const speedPresets = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
 export default function Home() {
   const [videoUrl, setVideoUrl] = useState("");
+  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");
   const [effects, setEffects] = useState<EffectValues>(initialEffects);
   const [activeTab, setActiveTab] = useState<"effects" | "adjust">("effects");
@@ -59,6 +64,9 @@ export default function Home() {
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
+  const [exportOpen, setExportOpen] = useState(false);
+
+  const exportState = useVideoExport();
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -103,14 +111,33 @@ export default function Home() {
     const nextUrl = URL.createObjectURL(file);
 
     setVideoUrl(nextUrl);
+    setVideoFile(file);
     setFileName(file.name);
     setCurrentTime(0);
     setDuration(0);
     setPlaying(false);
     setSpeed(1);
     setEffects(initialEffects);
+    setExportOpen(false);
+    exportState.clearExport();
 
     event.target.value = "";
+  }
+
+  function openExport() {
+    if (!videoFile) {
+      alert("Import a video before exporting.");
+      return;
+    }
+
+    exportState.clearExport();
+    setExportOpen(true);
+  }
+
+  function startExport() {
+    if (!videoFile) return;
+
+    void exportState.exportVideo(videoFile, effects, speed);
   }
 
   function togglePlayback() {
@@ -191,11 +218,8 @@ export default function Home() {
 
           <button
             className="button button-primary"
-            onClick={() =>
-              alert(
-                "MP4 export is not implemented yet. Your current adjustments are preview-only."
-              )
-            }
+            onClick={openExport}
+            disabled={!videoFile || exportState.isExporting}
           >
             Export video <span>↗</span>
           </button>
@@ -480,7 +504,7 @@ export default function Home() {
 
             <div className="timeline-footer">
               <span>Current speed: {speed}x</span>
-              <span>Changes currently affect preview playback</span>
+              <span>Export includes your current adjustments</span>
             </div>
           </section>
         </section>
@@ -597,8 +621,8 @@ export default function Home() {
             <p>
               <strong>Non-destructive editing</strong>
               <br />
-              Your original video file stays unchanged. These adjustments
-              currently affect the browser preview.
+              Your original video file stays unchanged. Export renders your
+              adjustments into a new MP4.
             </p>
           </div>
 
@@ -620,6 +644,20 @@ export default function Home() {
         type="file"
         accept="video/*"
         onChange={uploadVideo}
+      />
+
+      <ExportPanel
+        open={exportOpen}
+        fileName={fileName}
+        isExporting={exportState.isExporting}
+        progress={exportState.progress}
+        status={exportState.status}
+        error={exportState.error}
+        outputUrl={exportState.outputUrl}
+        outputName={exportState.outputName}
+        onClose={() => setExportOpen(false)}
+        onExport={startExport}
+        onDownload={exportState.downloadExport}
       />
 
       <footer className="statusbar">
