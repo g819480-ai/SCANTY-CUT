@@ -1,0 +1,547 @@
+
+/* SCANTY CUT — iPhone Portrait Experience */
+
+@media (max-width: 700px) {
+  html,
+  body {
+    width: 100%;
+    min-width: 0;
+    min-height: 100%;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    padding: 0;
+    margin: 0;
+    overscroll-behavior-x: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  .app-shell {
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100svh;
+    overflow-x: clip;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* TOP NAVIGATION */
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    width: 100%;
+    min-height: 58px;
+    padding:
+      max(9px, env(safe-area-inset-top))
+      12px
+      9px;
+    display: flex;
+    justify-content: space-between;
+    background: rgba(15, 18, 27, 0.97);
+    backdrop-filter: blur(18px);
+  }
+
+  .brand {
+    min-width: 0;
+  }
+
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+  }
+
+  .brand-name {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+  }
+
+  .top-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .top-actions .button {
+    min-height: 40px;
+    padding: 0 11px;
+    border-radius: 9px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .project-title {
+    display: none;
+  }
+
+  /* PHONE-FIRST WORKSPACE */
+
+  .workspace {
+    width: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .editor-area {
+    order: 1;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 15px 12px 18px;
+  }
+
+  .right-panel {
+    order: 2;
+    width: 100%;
+    min-width: 0;
+    padding: 18px 14px 25px;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .left-panel {
+    order: 3;
+    width: 100%;
+    min-width: 0;
+    padding: 17px 14px;
+    border-top: 1px solid var(--line);
+    border-right: 0;
+  }
+
+  /* EDITOR HEADER */
+
+  .editor-heading {
+    width: 100%;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .editor-heading > div:first-child {
+    min-width: 0;
+  }
+
+  .editor-heading h1 {
+    max-width: 190px;
+    font-size: 13px;
+  }
+
+  .preview-badges {
+    flex-shrink: 0;
+  }
+
+  .preview-badge {
+    font-size: 7px;
+    padding: 6px;
+  }
+
+  /* LARGE PHONE PREVIEW */
+
+  .preview-stage {
+    width: 100%;
+    height: min(49svh, 440px);
+    min-height: 250px;
+    flex: none;
+    border-radius: 13px;
+    overflow: hidden;
+    background:
+      radial-gradient(
+        ellipse at center,
+        rgba(48, 39, 67, 0.45),
+        transparent 70%
+      ),
+      #07080d;
+  }
+
+  .video-frame {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .video-frame video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  .vignette-overlay,
+  .grain-overlay {
+    width: 100%;
+    height: 100%;
+  }
+
+  .preview-empty {
+    max-width: 310px;
+    padding: 20px;
+  }
+
+  .preview-empty h2 {
+    font-size: 19px;
+  }
+
+  .preview-empty p {
+    line-height: 1.6;
+  }
+
+  /* TOUCH-FRIENDLY PLAYBACK */
+
+  .transport-bar {
+    width: 100%;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    gap: 10px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .transport-left {
+    gap: 7px;
+  }
+
+  .transport-button,
+  .play-button {
+    min-width: 40px;
+    min-height: 40px;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+  }
+
+  .play-button {
+    width: 43px;
+    height: 43px;
+  }
+
+  .timecode {
+    font-size: 10px;
+    justify-content: center;
+  }
+
+  .scrub {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    height: 24px;
+    margin: 0;
+  }
+
+  .speed-control {
+    justify-content: flex-end;
+    font-size: 10px;
+  }
+
+  .speed-control select {
+    min-height: 38px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+  }
+
+  /* TIMELINE */
+
+  .timeline-section {
+    width: 100%;
+    min-width: 0;
+    padding-top: 18px;
+  }
+
+  .timeline-header {
+    margin-bottom: 15px;
+  }
+
+  .timeline-header h2 {
+    font-size: 16px;
+  }
+
+  .timeline-mode {
+    font-size: 8px;
+  }
+
+  .timeline-ruler {
+    width: 100%;
+    gap: 18px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 8px;
+  }
+
+  .track-row {
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    gap: 7px;
+  }
+
+  .track-label {
+    width: 40px;
+    min-height: 42px;
+  }
+
+  .track-lane {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .track-placeholder,
+  .clip-block {
+    height: 35px;
+    font-size: 9px;
+  }
+
+  .timeline-footer {
+    flex-wrap: wrap;
+    line-height: 1.6;
+    font-size: 9px;
+  }
+
+  /* PROPERTIES AND EDITING TOOLS */
+
+  .right-panel {
+    background: rgba(17, 20, 29, 0.98);
+  }
+
+  .properties-heading h2 {
+    font-size: 19px;
+  }
+
+  .properties-tabs {
+    margin: 0 -14px 17px;
+    padding: 0 14px;
+  }
+
+  .properties-tabs button {
+    min-height: 47px;
+    font-size: 12px;
+  }
+
+  .speed-panel {
+    width: 100%;
+    max-width: none;
+    padding: 15px;
+    border-radius: 12px;
+  }
+
+  .speed-heading strong {
+    font-size: 12px;
+  }
+
+  .speed-heading small {
+    font-size: 10px;
+  }
+
+  .speed-heading output {
+    font-size: 17px;
+  }
+
+  .speed-panel input[type="range"] {
+    height: 7px;
+    margin: 9px 0;
+  }
+
+  .speed-presets {
+    gap: 7px;
+  }
+
+  .speed-presets button {
+    min-height: 40px;
+    min-width: 42px;
+    border-radius: 8px;
+    font-size: 10px;
+  }
+
+  .effect-intro {
+    margin-top: 20px;
+    margin-bottom: 22px;
+  }
+
+  .effect-intro strong {
+    font-size: 12px;
+  }
+
+  .effect-intro small {
+    font-size: 10px;
+  }
+
+  .reset-button {
+    min-height: 40px;
+    padding: 7px 12px;
+    font-size: 11px;
+  }
+
+  .control-list {
+    display: block;
+    width: 100%;
+  }
+
+  .control {
+    margin-bottom: 23px;
+  }
+
+  .control-label {
+    margin-bottom: 13px;
+  }
+
+  .control-label label {
+    font-size: 12px;
+  }
+
+  .control-label output {
+    font-size: 11px;
+  }
+
+  .control input[type="range"] {
+    height: 7px;
+  }
+
+  .effect-tip {
+    padding: 14px;
+    margin-top: 20px;
+    border-radius: 10px;
+  }
+
+  .effect-tip p {
+    font-size: 10px;
+  }
+
+  .reset-all-button {
+    min-height: 45px;
+    font-size: 11px;
+  }
+
+  /* MEDIA LIBRARY */
+
+  .left-panel {
+    background: rgba(17, 20, 29, 0.98);
+  }
+
+  .sidebar-section,
+  .sidebar-divider,
+  .storage-note,
+  .sidebar-bottom {
+    display: none;
+  }
+
+  .media-heading {
+    margin-bottom: 12px;
+  }
+
+  .media-heading h2 {
+    font-size: 18px;
+    margin-bottom: 0;
+  }
+
+  .upload-card {
+    min-height: 85px;
+    border-radius: 11px;
+  }
+
+  .upload-card strong {
+    font-size: 12px;
+  }
+
+  .upload-card small {
+    font-size: 10px;
+  }
+
+  .media-item {
+    min-height: 58px;
+    margin-top: 12px;
+  }
+
+  .media-info strong {
+    max-width: 240px;
+    font-size: 11px;
+  }
+
+  .media-info small {
+    font-size: 10px;
+  }
+
+  /* STATUS */
+
+  .statusbar {
+    min-height: 42px;
+    padding: 8px 13px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  .status-right {
+    display: none;
+  }
+
+  /* BUTTON ACCESSIBILITY */
+
+  button,
+  select,
+  input {
+    touch-action: manipulation;
+  }
+
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* SMALLER IPHONES */
+
+@media (max-width: 380px) {
+  .topbar {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+
+  .brand-name {
+    font-size: 10px;
+  }
+
+  .top-actions .button {
+    padding: 0 8px;
+    font-size: 9px;
+  }
+
+  .editor-area {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+
+  .preview-stage {
+    height: 45svh;
+    min-height: 230px;
+  }
+
+  .transport-bar {
+    gap: 7px;
+  }
+
+  .transport-button {
+    min-width: 35px;
+    width: 35px;
+  }
+
+  .play-button {
+    min-width: 39px;
+    width: 39px;
+  }
+
+  .timecode {
+    font-size: 9px;
+  }
+
+  .timeline-footer span:last-child {
+    display: none;
+  }
+}
