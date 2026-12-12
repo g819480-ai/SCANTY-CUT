@@ -150,37 +150,76 @@ function buildTimelineFilter(
   clips: ExportTimelineClip[],
   effects: ExportEffects,
   speed: number,
-  portrait: ExportPortraitSettings
+  portrait: ExportPortraitSettings,
+  includeAudio: boolean
 ) {
   const count = clips.length;
-  const sources = clips.map((_, index) => `[source${index}]`);
   const parts: string[] = [];
 
-  parts.push(
-    `[0:v:0]split=${count}${sources.join("")}`
+  const videoSources = clips.map(
+    (_, index) => `[videoSource${index}]`
   );
 
+  parts.push(
+    `[0:v:0]split=${count}${videoSources.join("")}`
+  );
+
+  if (includeAudio) {
+    const audioSources = clips.map(
+      (_, index) => `[audioSource${index}]`
+    );
+
+    parts.push(
+      `[0:a:0]asplit=${count}${audioSources.join("")}`
+    );
+  }
+
   clips.forEach((clip, index) => {
-    const speedFilter =
+    const videoSpeed =
       speed === 1
         ? "setpts=PTS-STARTPTS"
         : `setpts=(PTS-STARTPTS)/${speed.toFixed(5)}`;
 
     parts.push(
-      `[source${index}]` +
+      `[videoSource${index}]` +
         `trim=start=${clip.sourceStart.toFixed(4)}` +
         `:duration=${clip.duration.toFixed(4)},` +
-        `${speedFilter},` +
+        `${videoSpeed},` +
         `${videoFilter(effects, portrait)}` +
-        `[clip${index}]`
+        `[videoClip${index}]`
     );
+
+    if (includeAudio) {
+      parts.push(
+        `[audioSource${index}]` +
+          `atrim=start=${clip.sourceStart.toFixed(4)}` +
+          `:duration=${clip.duration.toFixed(4)},` +
+          `asetpts=PTS-STARTPTS,` +
+          `${audioSpeedFilter(speed)}` +
+          `[audioClip${index}]`
+      );
+    }
   });
 
-  const inputs = clips.map((_, index) => `[clip${index}]`);
+  if (includeAudio) {
+    const inputs = clips
+      .map((_, index) =>
+        `[videoClip${index}][audioClip${index}]`
+      )
+      .join("");
 
-  parts.push(
-    `${inputs.join("")}concat=n=${count}:v=1:a=0[outv]`
-  );
+    parts.push(
+      `${inputs}concat=n=${count}:v=1:a=1[outv][outa]`
+    );
+  } else {
+    const inputs = clips
+      .map((_, index) => `[videoClip${index}]`)
+      .join("");
+
+    parts.push(
+      `${inputs}concat=n=${count}:v=1:a=0[outv]`
+    );
+  }
 
   return parts.join(";");
 }
@@ -268,18 +307,73 @@ export function useVideoExport() {
         const args: string[] = ["-i", inputName];
 
         if (validClips.length > 1) {
-          args.push(
-            "-filter_complex",
-            buildTimelineFilter(
-              validClips,
-              effects,
-              speed,
-              portrait
-            ),
-            "-map",
-            "[outv]",
-            "-an"
+          const graphWithAudio = buildTimelineFilter(
+            validClips,
+            effects,
+            speed,
+            portrait,
+            true
           );
+
+          const graphWithoutAudio = buildTimelineFilter(
+            validClips,
+            effects,
+            speed,
+            portrait,
+            false
+          );
+
+          const commonOutputArgs = [
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-crf",
+            "23",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            "-y",
+            outputFileName,
+          ];
+
+          setStatus("Joining video clips and audio…");
+
+          try {
+            await ffmpeg.exec([
+              ...args,
+              "-filter_complex",
+              graphWithAudio,
+              "-map",
+              "[outv]",
+              "-map",
+              "[outa]",
+              ...commonOutputArgs.slice(0, -2),
+              "-c:a",
+              "aac",
+              "-b:a",
+              "192k",
+              ...commonOutputArgs.slice(-2),
+            ]);
+          } catch {
+            setStatus("Rendering video without source audio…");
+
+            try {
+              await ffmpeg.deleteFile(outputFileName);
+            } catch {
+              // Output may not exist.
+            }
+
+            await ffmpeg.exec([
+              ...args,
+              "-filter_complex",
+              graphWithoutAudio,
+              "-map",
+              "[outv]",
+              ...commonOutputArgs,
+            ]);
+          }
         } else {
           const clip = validClips[0];
 
@@ -311,31 +405,32 @@ export function useVideoExport() {
           if (speed !== 1) {
             args.push("-af", audioSpeedFilter(speed));
           }
+
+          args.push(
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-crf",
+            "23",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+            "-y",
+            outputFileName
+          );
+
+          setStatus("Applying edits and rendering MP4…");
+          await ffmpeg.exec(args);
         }
 
-        args.push(
-          "-c:v",
-          "libx264",
-          "-preset",
-          "ultrafast",
-          "-crf",
-          "23",
-          "-pix_fmt",
-          "yuv420p",
-          "-c:a",
-          "aac",
-          "-b:a",
-          "192k",
-          "-movflags",
-          "+faststart",
-          "-y",
-          outputFileName
-        );
-
-        setProgress(8);
-        setStatus("Applying edits and rendering MP4…");
-
-        await ffmpeg.exec(args);
+        setProgress(97);
+        setStatus("Preparing finished video…");
 
         const result = await ffmpeg.readFile(outputFileName);
 
