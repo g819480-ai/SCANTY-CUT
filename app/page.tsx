@@ -11,12 +11,25 @@ import {
 } from "react";
 
 import ExportPanel from "@/components/ExportPanel";
-import Timeline, {
-  type TimelineClip,
-  type TimelineTrack,
-} from "@/components/Timeline";
 import { useVideoExport } from "@/hooks/useVideoExport";
 import "./capcut-mobile.css";
+
+type TimelineClip = {
+  id: string;
+  name: string;
+  type: "video" | "audio" | "image" | "text" | "overlay";
+  start: number;
+  duration: number;
+  sourceStart: number;
+  color?: string;
+};
+
+type TimelineTrack = {
+  id: string;
+  name: string;
+  type: "video" | "audio" | "overlay" | "text";
+  clips: TimelineClip[];
+};
 
 type Tool =
   | "Edit"
@@ -147,6 +160,7 @@ export default function Home() {
   const [currentTime, setCurrentTime] = useState(0);
 
   const [tracks, setTracks] = useState<TimelineTrack[]>(initialTracks);
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
 
   const [textValue, setTextValue] = useState("");
@@ -194,17 +208,20 @@ export default function Home() {
     }
   }, [playing, speed, audioUrl]);
 
-  const previewStyle = useMemo<CSSProperties>(() => ({
-    filter: [
-      `brightness(${effects.brightness}%)`,
-      `contrast(${effects.contrast}%)`,
-      `saturate(${effects.saturation}%)`,
-      `blur(${effects.blur}px)`,
-      `grayscale(${effects.grayscale}%)`,
-      `sepia(${effects.sepia}%)`,
-    ].join(" "),
-    objectFit: fit,
-  }), [effects, fit]);
+  const previewStyle = useMemo<CSSProperties>(
+    () => ({
+      filter: [
+        `brightness(${effects.brightness}%)`,
+        `contrast(${effects.contrast}%)`,
+        `saturate(${effects.saturation}%)`,
+        `blur(${effects.blur}px)`,
+        `grayscale(${effects.grayscale}%)`,
+        `sepia(${effects.sepia}%)`,
+      ].join(" "),
+      objectFit: fit,
+    }),
+    [effects, fit]
+  );
 
   const visibleText = textLayers.filter(
     (layer) =>
@@ -257,6 +274,8 @@ export default function Home() {
           : track
       )
     );
+
+    setSelectedClipId(clip.id);
   }
 
   function importVideo(event: ChangeEvent<HTMLInputElement>) {
@@ -284,6 +303,7 @@ export default function Home() {
     setRatio("auto");
     setFit("contain");
     setTracks(initialTracks);
+    setSelectedClipId(null);
     setTextLayers([]);
     setCaptionLayers([]);
     setStickers([]);
@@ -361,6 +381,8 @@ export default function Home() {
           : track
       )
     );
+
+    setSelectedClipId(clip.id);
   }
 
   function seek(value: number) {
@@ -448,6 +470,140 @@ export default function Home() {
     addTimelineClip("overlay", emoji, "overlay", sticker.duration, "#f1c86a");
   }
 
+  const videoClips = tracks
+    .filter((track) => track.type === "video")
+    .flatMap((track) => track.clips)
+    .sort((a, b) => a.start - b.start);
+
+  const selectedClip =
+    tracks.flatMap((track) => track.clips).find(
+      (clip) => clip.id === selectedClipId
+    ) ?? null;
+
+  function splitSelectedClip() {
+    if (!selectedClip || selectedClip.type !== "video") return;
+
+    const splitAt = currentTime;
+    const clipEnd = selectedClip.start + selectedClip.duration;
+
+    if (
+      splitAt <= selectedClip.start + 0.05 ||
+      splitAt >= clipEnd - 0.05
+    ) {
+      alert("Move the playhead inside the selected clip before splitting.");
+      return;
+    }
+
+    const firstDuration = splitAt - selectedClip.start;
+
+    const secondClip: TimelineClip = {
+      ...selectedClip,
+      id: makeId(),
+      name: selectedClip.name + " (Split)",
+      start: splitAt,
+      duration: selectedClip.duration - firstDuration,
+      sourceStart: selectedClip.sourceStart + firstDuration,
+    };
+
+    setTracks((current) =>
+      current.map((track) => ({
+        ...track,
+        clips: track.clips.flatMap((clip) =>
+          clip.id === selectedClip.id
+            ? [{ ...clip, duration: firstDuration }, secondClip]
+            : [clip]
+        ),
+      }))
+    );
+
+    setSelectedClipId(secondClip.id);
+  }
+
+  function duplicateSelectedClip() {
+    if (!selectedClip) return;
+
+    const duplicate: TimelineClip = {
+      ...selectedClip,
+      id: makeId(),
+      name: selectedClip.name + " copy",
+      start: selectedClip.start + selectedClip.duration,
+    };
+
+    setTracks((current) =>
+      current.map((track) =>
+        track.clips.some((clip) => clip.id === selectedClip.id)
+          ? { ...track, clips: [...track.clips, duplicate] }
+          : track
+      )
+    );
+
+    setSelectedClipId(duplicate.id);
+  }
+
+  function deleteSelectedClip() {
+    if (!selectedClip) return;
+
+    setTracks((current) =>
+      current.map((track) => ({
+        ...track,
+        clips: track.clips.filter((clip) => clip.id !== selectedClip.id),
+      }))
+    );
+
+    setSelectedClipId(null);
+  }
+
+  function trimSelectedClipStart() {
+    if (!selectedClip || selectedClip.type !== "video") return;
+
+    if (
+      currentTime <= selectedClip.start ||
+      currentTime >= selectedClip.start + selectedClip.duration - 0.1
+    ) {
+      return;
+    }
+
+    const removed = currentTime - selectedClip.start;
+
+    setTracks((current) =>
+      current.map((track) => ({
+        ...track,
+        clips: track.clips.map((clip) =>
+          clip.id === selectedClip.id
+            ? {
+                ...clip,
+                start: currentTime,
+                sourceStart: clip.sourceStart + removed,
+                duration: clip.duration - removed,
+              }
+            : clip
+        ),
+      }))
+    );
+  }
+
+  function trimSelectedClipEnd() {
+    if (!selectedClip || selectedClip.type !== "video") return;
+
+    if (
+      currentTime <= selectedClip.start + 0.1 ||
+      currentTime >= selectedClip.start + selectedClip.duration
+    ) {
+      return;
+    }
+
+    setTracks((current) =>
+      current.map((track) => ({
+        ...track,
+        clips: track.clips.map((clip) =>
+          clip.id === selectedClip.id
+            ? { ...clip, duration: currentTime - clip.start }
+            : clip
+        ),
+      }))
+    );
+  }
+
   function startExport() {
     if (!videoFile) return;
 
@@ -465,7 +621,7 @@ export default function Home() {
       }));
 
     if (!clips.length) {
-      alert("Add a video clip to the timeline first.");
+      alert("Add a video clip before exporting.");
       return;
     }
 
@@ -474,7 +630,8 @@ export default function Home() {
       effects,
       speed,
       undefined,
-      clips
+      clips,
+      audioFile
     );
   }
 
@@ -655,53 +812,6 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="sc-timeline-area">
-        <div className="sc-timeline-heading">
-          <strong>Timeline</strong>
-
-          <div className="sc-timeline-actions">
-            <button
-              onClick={() => seek(Math.max(0, currentTime - 1))}
-              disabled={!videoUrl}
-            >
-              −
-            </button>
-
-            <button
-              onClick={() => seek(Math.min(duration, currentTime + 1))}
-              disabled={!videoUrl}
-            >
-              +
-            </button>
-          </div>
-        </div>
-
-        <div className="sc-timeline-scrubber">
-          <span>{timeLabel(currentTime)}</span>
-
-          <input
-            type="range"
-            min="0"
-            max={duration || 0}
-            step="0.01"
-            value={Math.min(currentTime, duration || 0)}
-            disabled={!videoUrl}
-            onChange={(event) => seek(Number(event.target.value))}
-            aria-label="Timeline position"
-          />
-
-          <span>{timeLabel(duration)}</span>
-        </div>
-
-        <Timeline
-          tracks={tracks}
-          currentTime={currentTime}
-          duration={duration}
-          onSeek={seek}
-          onChange={setTracks}
-        />
-      </section>
-
       <nav className="sc-tool-dock" aria-label="Editing tools">
         {tools.map((tool) => (
           <button
@@ -724,18 +834,80 @@ export default function Home() {
 
           {activeTool === "Edit" && (
             <div className="sc-tool-panel-content">
+              <div className="sc-edit-action-grid">
+                <button
+                  onClick={splitSelectedClip}
+                  disabled={!selectedClip || selectedClip.type !== "video"}
+                >
+                  Split
+                </button>
+
+                <button
+                  onClick={duplicateSelectedClip}
+                  disabled={!selectedClip}
+                >
+                  Duplicate
+                </button>
+
+                <button
+                  onClick={deleteSelectedClip}
+                  disabled={!selectedClip}
+                >
+                  Delete
+                </button>
+
+                <button
+                  onClick={trimSelectedClipStart}
+                  disabled={!selectedClip || selectedClip.type !== "video"}
+                >
+                  Trim start here
+                </button>
+
+                <button
+                  onClick={trimSelectedClipEnd}
+                  disabled={!selectedClip || selectedClip.type !== "video"}
+                >
+                  Trim end here
+                </button>
+              </div>
+
+              <div className="sc-edit-clip-list">
+                <strong>Video clips</strong>
+
+                {videoClips.length === 0 ? (
+                  <p>Add a video to begin editing.</p>
+                ) : (
+                  videoClips.map((clip, index) => (
+                    <button
+                      key={clip.id}
+                      className={selectedClipId === clip.id ? "active" : ""}
+                      onClick={() => {
+                        setSelectedClipId(clip.id);
+                        seek(clip.start);
+                      }}
+                    >
+                      <span>
+                        {index + 1}. {clip.name}
+                      </span>
+                      <small>{timeLabel(clip.duration)}</small>
+                    </button>
+                  ))
+                )}
+              </div>
+
               <button onClick={() => seek(0)} disabled={!videoUrl}>
                 Go to beginning
               </button>
+
               <button onClick={() => setFit("contain")} disabled={!videoUrl}>
                 Fit
               </button>
+
               <button onClick={() => setFit("cover")} disabled={!videoUrl}>
                 Fill
               </button>
-              <button
-                onClick={() => videoInputRef.current?.click()}
-              >
+
+              <button onClick={() => videoInputRef.current?.click()}>
                 Replace video
               </button>
             </div>
@@ -756,12 +928,16 @@ export default function Home() {
                     controls
                     style={{ width: "100%" }}
                   />
+
                   <button
                     onClick={() => {
                       if (audioUrl) URL.revokeObjectURL(audioUrl);
                       setAudioFile(null);
                       setAudioUrl("");
-                      if (audioRef.current) audioRef.current.pause();
+
+                      if (audioRef.current) {
+                        audioRef.current.pause();
+                      }
 
                       setTracks((current) =>
                         current.map((track) =>
@@ -808,7 +984,10 @@ export default function Home() {
                 />
               </label>
 
-              <button onClick={addText} disabled={!textValue.trim() || !videoUrl}>
+              <button
+                onClick={addText}
+                disabled={!textValue.trim() || !videoUrl}
+              >
                 Add text to video
               </button>
 
