@@ -56,13 +56,11 @@ function audioSpeedFilter(speed: number) {
   }
 
   filters.push(`atempo=${remaining.toFixed(5)}`);
-
   return filters.join(",");
 }
 
 function videoFilter(
   effects: ExportEffects,
-  speed: number,
   portrait: ExportPortraitSettings
 ) {
   const brightness =
@@ -131,9 +129,7 @@ function videoFilter(
   if (effects.vignette > 0) {
     filters.push(
       `vignette=angle=${(
-        (Math.PI / 4) *
-        effects.vignette /
-        100
+        (Math.PI / 4) * effects.vignette / 100
       ).toFixed(4)}`
     );
   }
@@ -147,10 +143,6 @@ function videoFilter(
     );
   }
 
-  if (speed !== 1) {
-    filters.push(`setpts=PTS/${speed.toFixed(5)}`);
-  }
-
   return filters.join(",");
 }
 
@@ -160,44 +152,34 @@ function buildTimelineFilter(
   speed: number,
   portrait: ExportPortraitSettings
 ) {
-  const ordered = [...clips].sort(
-    (a, b) => a.start - b.start
-  );
-
+  const count = clips.length;
+  const sources = clips.map((_, index) => `[source${index}]`);
   const parts: string[] = [];
-  const labels: string[] = [];
-
-  ordered.forEach((clip, index) => {
-    const sourceLabel = `source${index}`;
-    const outputLabel = `clip${index}`;
-
-    parts.push(
-      `[0:v:0]split=1[${sourceLabel}]`
-    );
-
-    parts.push(
-      `[${sourceLabel}]trim=start=${Math.max(
-        0,
-        clip.sourceStart
-      ).toFixed(4)}:duration=${Math.max(
-        0.05,
-        clip.duration
-      ).toFixed(4)},setpts=PTS-STARTPTS${
-        speed !== 1
-          ? `/(${speed.toFixed(5)})`
-          : ""
-      },${videoFilter(
-        effects,
-        1,
-        portrait
-      )}[${outputLabel}]`
-    );
-
-    labels.push(`[${outputLabel}]`);
-  });
 
   parts.push(
-    `${labels.join("")}concat=n=${ordered.length}:v=1:a=0[outv]`
+    `[0:v:0]split=${count}${sources.join("")}`
+  );
+
+  clips.forEach((clip, index) => {
+    const speedFilter =
+      speed === 1
+        ? "setpts=PTS-STARTPTS"
+        : `setpts=(PTS-STARTPTS)/${speed.toFixed(5)}`;
+
+    parts.push(
+      `[source${index}]` +
+        `trim=start=${clip.sourceStart.toFixed(4)}` +
+        `:duration=${clip.duration.toFixed(4)},` +
+        `${speedFilter},` +
+        `${videoFilter(effects, portrait)}` +
+        `[clip${index}]`
+    );
+  });
+
+  const inputs = clips.map((_, index) => `[clip${index}]`);
+
+  parts.push(
+    `${inputs.join("")}concat=n=${count}:v=1:a=0[outv]`
   );
 
   return parts.join(";");
@@ -241,6 +223,10 @@ export function useVideoExport() {
       let outputFileName = "";
 
       try {
+        if (!Number.isFinite(speed) || speed <= 0) {
+          throw new Error("Choose a valid playback speed.");
+        }
+
         const ffmpeg = await getFFmpeg();
         ffmpegRef.current = ffmpeg;
 
@@ -281,49 +267,50 @@ export function useVideoExport() {
 
         const args: string[] = ["-i", inputName];
 
-        if (validClips.length > 0) {
-          if (validClips.length === 1) {
-            const clip = validClips[0];
+        if (validClips.length > 1) {
+          args.push(
+            "-filter_complex",
+            buildTimelineFilter(
+              validClips,
+              effects,
+              speed,
+              portrait
+            ),
+            "-map",
+            "[outv]",
+            "-an"
+          );
+        } else {
+          const clip = validClips[0];
 
+          if (clip) {
             args.push(
               "-ss",
               clip.sourceStart.toFixed(4),
               "-t",
-              clip.duration.toFixed(4),
-              "-map",
-              "0:v:0",
-              "-map",
-              "0:a?",
-              "-vf",
-              videoFilter(effects, speed, portrait)
-            );
-          } else {
-            args.push(
-              "-filter_complex",
-              buildTimelineFilter(
-                validClips,
-                effects,
-                speed,
-                portrait
-              ),
-              "-map",
-              "[outv]",
-              "-an"
+              clip.duration.toFixed(4)
             );
           }
-        } else {
+
           args.push(
             "-map",
             "0:v:0",
             "-map",
             "0:a?",
             "-vf",
-            videoFilter(effects, speed, portrait)
+            [
+              videoFilter(effects, portrait),
+              speed !== 1
+                ? `setpts=PTS/${speed.toFixed(5)}`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(",")
           );
-        }
 
-        if (speed !== 1 && validClips.length <= 1) {
-          args.push("-af", audioSpeedFilter(speed));
+          if (speed !== 1) {
+            args.push("-af", audioSpeedFilter(speed));
+          }
         }
 
         args.push(
@@ -425,7 +412,6 @@ export function useVideoExport() {
     }
 
     outputUrlRef.current = null;
-
     setOutputUrl("");
     setOutputName("");
     setProgress(0);
