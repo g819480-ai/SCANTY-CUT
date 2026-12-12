@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type DragEvent } from "react";
 
 export type TimelineClip = {
   id: string;
@@ -30,6 +30,16 @@ type TimelineProps = {
 
 const MIN_CLIP_DURATION = 0.1;
 
+function createId() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
 export default function Timeline({
   tracks,
   currentTime,
@@ -41,27 +51,23 @@ export default function Timeline({
   const [zoom, setZoom] = useState(1);
   const [draggingClip, setDraggingClip] = useState<string | null>(null);
 
+  const pixelsPerSecond = 48 * zoom;
   const timelineDuration = Math.max(duration, 30);
 
   const selectedClip = useMemo(
     () =>
-      tracks
-        .flatMap((track) => track.clips)
-        .find((clip) => clip.id === selectedClipId) ?? null,
+      tracks.flatMap((track) => track.clips).find(
+        (clip) => clip.id === selectedClipId
+      ) ?? null,
     [tracks, selectedClipId]
   );
 
-  const pixelsPerSecond = 48 * zoom;
-
-  function updateTracks(nextTracks: TimelineTrack[]) {
+  function commit(nextTracks: TimelineTrack[]) {
     onChange(nextTracks);
   }
 
-  function updateClip(
-    clipId: string,
-    changes: Partial<TimelineClip>
-  ) {
-    updateTracks(
+  function updateClip(clipId: string, changes: Partial<TimelineClip>) {
+    commit(
       tracks.map((track) => ({
         ...track,
         clips: track.clips.map((clip) =>
@@ -74,12 +80,10 @@ export default function Timeline({
   function deleteSelectedClip() {
     if (!selectedClipId) return;
 
-    updateTracks(
+    commit(
       tracks.map((track) => ({
         ...track,
-        clips: track.clips.filter(
-          (clip) => clip.id !== selectedClipId
-        ),
+        clips: track.clips.filter((clip) => clip.id !== selectedClipId),
       }))
     );
 
@@ -91,18 +95,17 @@ export default function Timeline({
 
     const duplicate: TimelineClip = {
       ...selectedClip,
-      id: crypto.randomUUID(),
+      id: createId(),
       name: `${selectedClip.name} copy`,
       start: selectedClip.start + selectedClip.duration,
     };
 
-    updateTracks(
+    commit(
       tracks.map((track) => ({
         ...track,
-        clips:
-          track.clips.some((clip) => clip.id === selectedClip.id)
-            ? [...track.clips, duplicate]
-            : track.clips,
+        clips: track.clips.some((clip) => clip.id === selectedClip.id)
+          ? [...track.clips, duplicate].sort((a, b) => a.start - b.start)
+          : track.clips,
       }))
     );
 
@@ -131,14 +134,14 @@ export default function Timeline({
 
     const secondClip: TimelineClip = {
       ...selectedClip,
-      id: crypto.randomUUID(),
+      id: createId(),
       name: `${selectedClip.name} part 2`,
       start: currentTime,
       duration: secondDuration,
       sourceStart: selectedClip.sourceStart + firstDuration,
     };
 
-    updateTracks(
+    commit(
       tracks.map((track) => ({
         ...track,
         clips: track.clips.flatMap((clip) =>
@@ -160,14 +163,12 @@ export default function Timeline({
       text: "Text",
     };
 
-    const count = tracks.filter(
-      (track) => track.type === type
-    ).length;
+    const count = tracks.filter((track) => track.type === type).length;
 
-    updateTracks([
+    commit([
       ...tracks,
       {
-        id: crypto.randomUUID(),
+        id: createId(),
         name: `${labels[type]} ${count + 1}`,
         type,
         clips: [],
@@ -195,47 +196,62 @@ export default function Timeline({
 
     if (!movedClip) return;
 
-    const destination = withoutClip.find(
+    const destinationExists = withoutClip.some(
       (track) => track.id === destinationTrackId
     );
 
-    if (!destination) return;
+    if (!destinationExists) return;
 
-    updateTracks(
-      withoutClip.map((track) =>
-        track.id === destinationTrackId
-          ? {
-              ...track,
-              clips: [
-                ...track.clips,
-                {
-                  ...movedClip!,
-                  start: Math.max(0, destinationTime),
-                },
-              ].sort((a, b) => a.start - b.start),
-            }
-          : track
-      )
+    const nextTracks = withoutClip.map((track) =>
+      track.id === destinationTrackId
+        ? {
+            ...track,
+            clips: [
+              ...track.clips,
+              {
+                ...movedClip!,
+                start: Math.max(0, destinationTime),
+              },
+            ].sort((a, b) => a.start - b.start),
+          }
+        : track
     );
+
+    commit(nextTracks);
+    setSelectedClipId(clipId);
   }
 
-  function handleDrop(
-    event: React.DragEvent<HTMLDivElement>,
-    trackId: string
-  ) {
+  function handleDrop(event: DragEvent<HTMLDivElement>, trackId: string) {
     event.preventDefault();
 
-    const clipId =
-      event.dataTransfer.getData("text/timeline-clip");
-
+    const clipId = event.dataTransfer.getData("text/timeline-clip");
     if (!clipId) return;
 
     const bounds = event.currentTarget.getBoundingClientRect();
-    const position =
-      (event.clientX - bounds.left) / pixelsPerSecond;
+    const position = Math.max(
+      0,
+      (event.clientX - bounds.left) / pixelsPerSecond
+    );
 
     moveClip(clipId, trackId, position);
     setDraggingClip(null);
+  }
+
+  function changeClipStart(value: string) {
+    if (!selectedClip) return;
+    updateClip(selectedClip.id, {
+      start: Math.max(0, Number(value) || 0),
+    });
+  }
+
+  function changeClipDuration(value: string) {
+    if (!selectedClip) return;
+    updateClip(selectedClip.id, {
+      duration: Math.max(
+        MIN_CLIP_DURATION,
+        Number(value) || MIN_CLIP_DURATION
+      ),
+    });
   }
 
   return (
@@ -317,32 +333,23 @@ export default function Timeline({
           style={{
             width: `${Math.max(
               900,
-              timelineDuration * pixelsPerSecond
+              timelineDuration * pixelsPerSecond + 180
             )}px`,
           }}
         >
           <div className="timeline-ruler-new">
             {Array.from(
-              {
-                length: Math.ceil(timelineDuration / 5) + 1,
-              },
+              { length: Math.ceil(timelineDuration / 5) + 1 },
               (_, index) => index * 5
             ).map((time) => (
               <button
                 key={time}
                 type="button"
-                style={{
-                  left: `${time * pixelsPerSecond}px`,
-                }}
+                style={{ left: `${time * pixelsPerSecond}px` }}
                 onClick={() => onSeek(time)}
               >
-                {Math.floor(time / 60)
-                  .toString()
-                  .padStart(2, "0")}
-                :
-                {Math.floor(time % 60)
-                  .toString()
-                  .padStart(2, "0")}
+                {Math.floor(time / 60).toString().padStart(2, "0")}:
+                {Math.floor(time % 60).toString().padStart(2, "0")}
               </button>
             ))}
           </div>
@@ -355,7 +362,9 @@ export default function Timeline({
               </div>
 
               <div
-                className={`timeline-track-lane ${draggingClip ? "drop-ready" : ""}`}
+                className={`timeline-track-lane ${
+                  draggingClip ? "drop-ready" : ""
+                }`}
                 onDragOver={(event) => event.preventDefault()}
                 onDrop={(event) => handleDrop(event, track.id)}
               >
@@ -425,11 +434,7 @@ export default function Timeline({
               min="0"
               step="0.1"
               value={selectedClip.start}
-              onChange={(event) =>
-                updateClip(selectedClip.id, {
-                  start: Math.max(0, Number(event.target.value) || 0),
-                })
-              }
+              onChange={(event) => changeClipStart(event.target.value)}
             />
           </label>
 
@@ -440,14 +445,7 @@ export default function Timeline({
               min={MIN_CLIP_DURATION}
               step="0.1"
               value={selectedClip.duration}
-              onChange={(event) =>
-                updateClip(selectedClip.id, {
-                  duration: Math.max(
-                    MIN_CLIP_DURATION,
-                    Number(event.target.value) || MIN_CLIP_DURATION
-                  ),
-                })
-              }
+              onChange={(event) => changeClipDuration(event.target.value)}
             />
           </label>
         </div>
