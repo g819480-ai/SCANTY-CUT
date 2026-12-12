@@ -18,7 +18,19 @@ import Timeline, {
 import { useVideoExport } from "@/hooks/useVideoExport";
 import "./capcut-mobile.css";
 
-type Tab = "media" | "effects" | "adjust" | "speed" | "format";
+type Tool =
+  | "Edit"
+  | "Audio"
+  | "Text"
+  | "Stickers"
+  | "Overlay"
+  | "Effects"
+  | "Filters"
+  | "Captions"
+  | "Enhance"
+  | "Adjust"
+  | "Speed"
+  | "Format";
 
 type Effects = {
   brightness: number;
@@ -42,19 +54,43 @@ const defaults: Effects = {
   grain: 0,
 };
 
-const emptyTracks: TimelineTrack[] = [
-  { id: "video-track-1", name: "Video", type: "video", clips: [] },
-  { id: "audio-track-1", name: "Audio", type: "audio", clips: [] },
-  { id: "overlay-track-1", name: "Overlay", type: "overlay", clips: [] },
-  { id: "text-track-1", name: "Text", type: "text", clips: [] },
+const initialTracks: TimelineTrack[] = [
+  { id: "video-1", name: "Video", type: "video", clips: [] },
+  { id: "audio-1", name: "Audio", type: "audio", clips: [] },
+  { id: "overlay-1", name: "Overlay", type: "overlay", clips: [] },
+  { id: "text-1", name: "Text", type: "text", clips: [] },
 ];
 
-const editorTools: { id: Tab; label: string; icon: string }[] = [
-  { id: "media", label: "Media", icon: "▧" },
-  { id: "effects", label: "Effects", icon: "✧" },
-  { id: "adjust", label: "Adjust", icon: "◐" },
-  { id: "speed", label: "Speed", icon: "◷" },
-  { id: "format", label: "Format", icon: "▣" },
+const tools: { id: Tool; icon: string }[] = [
+  { id: "Edit", icon: "✂" },
+  { id: "Audio", icon: "♫" },
+  { id: "Text", icon: "T" },
+  { id: "Stickers", icon: "☺" },
+  { id: "Overlay", icon: "▣" },
+  { id: "Effects", icon: "✧" },
+  { id: "Filters", icon: "◒" },
+  { id: "Captions", icon: "▤" },
+  { id: "Enhance", icon: "✦" },
+  { id: "Adjust", icon: "◐" },
+  { id: "Speed", icon: "◷" },
+  { id: "Format", icon: "▢" },
+];
+
+const effectControls: {
+  key: keyof Effects;
+  label: string;
+  min: number;
+  max: number;
+  unit: string;
+}[] = [
+  { key: "brightness", label: "Brightness", min: 0, max: 200, unit: "%" },
+  { key: "contrast", label: "Contrast", min: 0, max: 200, unit: "%" },
+  { key: "saturation", label: "Saturation", min: 0, max: 200, unit: "%" },
+  { key: "blur", label: "Blur", min: 0, max: 12, unit: "" },
+  { key: "grayscale", label: "Black & white", min: 0, max: 100, unit: "%" },
+  { key: "sepia", label: "Vintage", min: 0, max: 100, unit: "%" },
+  { key: "vignette", label: "Vignette", min: 0, max: 100, unit: "%" },
+  { key: "grain", label: "Film grain", min: 0, max: 100, unit: "%" },
 ];
 
 const ratios = [
@@ -66,41 +102,23 @@ const ratios = [
   { label: "16:9", value: "16 / 9" },
 ];
 
-const controls: {
-  key: keyof Effects;
-  label: string;
-  min: number;
-  max: number;
-  unit: string;
-  tab: "effects" | "adjust";
-}[] = [
-  { key: "brightness", label: "Brightness", min: 0, max: 200, unit: "%", tab: "adjust" },
-  { key: "contrast", label: "Contrast", min: 0, max: 200, unit: "%", tab: "adjust" },
-  { key: "saturation", label: "Saturation", min: 0, max: 200, unit: "%", tab: "adjust" },
-  { key: "blur", label: "Blur", min: 0, max: 12, unit: "", tab: "effects" },
-  { key: "grayscale", label: "Black & white", min: 0, max: 100, unit: "%", tab: "effects" },
-  { key: "sepia", label: "Vintage", min: 0, max: 100, unit: "%", tab: "effects" },
-  { key: "vignette", label: "Vignette", min: 0, max: 100, unit: "%", tab: "effects" },
-  { key: "grain", label: "Film grain", min: 0, max: 100, unit: "%", tab: "effects" },
-];
-
-const speeds = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+const speedOptions = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
 export default function Home() {
-  const [videoUrl, setVideoUrl] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoUrl, setVideoUrl] = useState("");
   const [fileName, setFileName] = useState("");
   const [effects, setEffects] = useState<Effects>(defaults);
-  const [aspectRatio, setAspectRatio] = useState("auto");
-  const [fitMode, setFitMode] = useState<"contain" | "cover">("contain");
-  const [activeTab, setActiveTab] = useState<Tab>("media");
-  const [panelOpen, setPanelOpen] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [ratio, setRatio] = useState("auto");
+  const [fit, setFit] = useState<"contain" | "cover">("contain");
+  const [activeTool, setActiveTool] = useState<Tool>("Edit");
+  const [panelOpen, setPanelOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
+  const [tracks, setTracks] = useState<TimelineTrack[]>(initialTracks);
   const [exportOpen, setExportOpen] = useState(false);
-  const [tracks, setTracks] = useState<TimelineTrack[]>(emptyTracks);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -116,7 +134,7 @@ export default function Home() {
     if (videoRef.current) videoRef.current.playbackRate = speed;
   }, [speed, videoUrl]);
 
-  const filterStyle = useMemo<CSSProperties>(() => ({
+  const previewStyle = useMemo<CSSProperties>(() => ({
     filter: [
       `brightness(${effects.brightness}%)`,
       `contrast(${effects.contrast}%)`,
@@ -125,14 +143,14 @@ export default function Home() {
       `grayscale(${effects.grayscale}%)`,
       `sepia(${effects.sepia}%)`,
     ].join(" "),
-    objectFit: fitMode,
-  }), [effects, fitMode]);
+    objectFit: fit,
+  }), [effects, fit]);
 
   function timeLabel(value: number) {
     if (!Number.isFinite(value)) return "00:00";
-    const minutes = Math.floor(value / 60).toString().padStart(2, "0");
-    const seconds = Math.floor(value % 60).toString().padStart(2, "0");
-    return `${minutes}:${seconds}`;
+    const m = Math.floor(value / 60).toString().padStart(2, "0");
+    const s = Math.floor(value % 60).toString().padStart(2, "0");
+    return `${m}:${s}`;
   }
 
   function importVideo(event: ChangeEvent<HTMLInputElement>) {
@@ -148,36 +166,37 @@ export default function Home() {
     if (videoUrl) URL.revokeObjectURL(videoUrl);
 
     const url = URL.createObjectURL(file);
-    setVideoUrl(url);
     setVideoFile(file);
+    setVideoUrl(url);
     setFileName(file.name);
     setCurrentTime(0);
     setDuration(0);
     setPlaying(false);
     setSpeed(1);
     setEffects(defaults);
-    setAspectRatio("auto");
-    setFitMode("contain");
-    setTracks(emptyTracks);
-    setPanelOpen(false);
+    setRatio("auto");
+    setFit("contain");
+    setTracks(initialTracks);
     exportState.clearExport();
     event.target.value = "";
   }
 
-  function addVideoToTimeline(videoDuration: number) {
+  function addVideoToTimeline(value: number) {
     const clip: TimelineClip = {
       id: crypto.randomUUID(),
       name: fileName,
       type: "video",
       start: 0,
-      duration: videoDuration,
+      duration: value,
       sourceStart: 0,
-      color: "#42a5f5",
+      color: "#8ab7f8",
     };
 
     setTracks((current) =>
       current.map((track) =>
-        track.type === "video" ? { ...track, clips: [clip] } : track
+        track.type === "video"
+          ? { ...track, clips: [clip] }
+          : track
       )
     );
   }
@@ -199,13 +218,8 @@ export default function Home() {
     }
   }
 
-  function openTool(tab: Tab) {
-    if (tab === "media") {
-      setActiveTab("media");
-      setPanelOpen(true);
-      return;
-    }
-    setActiveTab(tab);
+  function openTool(tool: Tool) {
+    setActiveTool(tool);
     setPanelOpen(true);
   }
 
@@ -243,42 +257,29 @@ export default function Home() {
     );
   }
 
-  const selectedTitle = {
-    media: "Media",
-    effects: "Effects",
-    adjust: "Adjust",
-    speed: "Speed",
-    format: "Format",
-  }[activeTab];
-
-  const visibleControls = controls.filter((control) =>
-    activeTab === "effects"
-      ? control.tab === "effects"
-      : control.tab === "adjust"
-  );
+  const selectedTool = tools.find((tool) => tool.id === activeTool);
 
   return (
     <main className="sc-editor">
       <header className="sc-topbar">
-        <div className="sc-brand">
-          <span className="sc-brand-mark">S</span>
-          <strong>SCANTY CUT</strong>
-        </div>
+        <button
+          className="sc-back-button"
+          onClick={() => {
+            if (panelOpen) setPanelOpen(false);
+          }}
+          aria-label="Back"
+        >
+          ‹
+        </button>
 
-        <div className="sc-project-title">
+        <div className="sc-brand">
+          <strong>SCANTY CUT</strong>
           <span>{fileName || "New project"}</span>
-          <small>Editing</small>
         </div>
 
         <div className="sc-top-actions">
           <button
-            className="sc-button sc-button-muted"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            Import
-          </button>
-          <button
-            className="sc-button sc-button-accent"
+            className="sc-top-export"
             disabled={!videoFile || exportState.isExporting}
             onClick={() => {
               if (!videoFile) return;
@@ -292,243 +293,97 @@ export default function Home() {
         </div>
       </header>
 
-      <div className="sc-workspace">
-        <aside className="sc-media-sidebar">
-          <div className="sc-sidebar-tabs">
-            <button className="selected">Media</button>
-            <button onClick={() => openTool("effects")}>Effects</button>
-          </div>
+      <section className="sc-preview-area">
+        <div className="sc-preview-toolbar">
+          <button onClick={() => setFit("contain")}>Fit</button>
+          <span>Preview</span>
+          <button onClick={() => setRatio("auto")}>Reset</button>
+        </div>
 
-          <div className="sc-sidebar-heading">
-            <strong>Project media</strong>
+        <div className="sc-preview-stage">
+          {videoUrl ? (
+            <div
+              className="sc-video-canvas"
+              style={{
+                aspectRatio: ratio === "auto" ? undefined : ratio,
+              }}
+            >
+              <video
+                ref={videoRef}
+                src={videoUrl}
+                style={previewStyle}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onEnded={() => setPlaying(false)}
+                onLoadedMetadata={(event) => {
+                  const value = event.currentTarget.duration;
+                  setDuration(value);
+                  event.currentTarget.playbackRate = speed;
+                  if (Number.isFinite(value)) addVideoToTimeline(value);
+                }}
+                onTimeUpdate={(event) =>
+                  setCurrentTime(event.currentTarget.currentTime)
+                }
+              />
+            </div>
+          ) : (
             <button
-              aria-label="Import media"
+              className="sc-empty-preview"
               onClick={() => fileInputRef.current?.click()}
+            >
+              <span>＋</span>
+              <strong>Add a video</strong>
+            </button>
+          )}
+        </div>
+
+        <div className="sc-playback-bar">
+          <span>{timeLabel(currentTime)}</span>
+          <button
+            onClick={() => seek(0)}
+            disabled={!videoUrl}
+            aria-label="Go to beginning"
+          >
+            |◀
+          </button>
+          <button
+            className="sc-play-button"
+            onClick={togglePlayback}
+            disabled={!videoUrl}
+            aria-label={playing ? "Pause" : "Play"}
+          >
+            {playing ? "Ⅱ" : "▶"}
+          </button>
+          <button
+            onClick={() => seek(duration)}
+            disabled={!videoUrl}
+            aria-label="Go to end"
+          >
+            ▶|
+          </button>
+          <span>{timeLabel(duration)}</span>
+        </div>
+      </section>
+
+      <section className="sc-timeline-area">
+        <div className="sc-timeline-heading">
+          <strong>Timeline</strong>
+          <div className="sc-timeline-actions">
+            <button
+              onClick={() => seek(Math.max(0, currentTime - 1))}
+              disabled={!videoUrl}
+              aria-label="Previous second"
+            >
+              −
+            </button>
+            <button
+              onClick={() => seek(Math.min(duration, currentTime + 1))}
+              disabled={!videoUrl}
+              aria-label="Next second"
             >
               +
             </button>
           </div>
-
-          <button
-            className="sc-import-tile"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <span>＋</span>
-            <strong>Import</strong>
-            <small>Video files</small>
-          </button>
-
-          {videoUrl && (
-            <button className="sc-media-item" onClick={() => seek(0)}>
-              <video src={videoUrl} muted preload="metadata" />
-              <span>{fileName}</span>
-            </button>
-          )}
-        </aside>
-
-        <section className="sc-center-workspace">
-          <div className="sc-preview-toolbar">
-            <span>Preview</span>
-            <div>
-              <button
-                onClick={() =>
-                  setFitMode((mode) => mode === "contain" ? "cover" : "contain")
-                }
-              >
-                {fitMode === "contain" ? "Fit" : "Fill"}
-              </button>
-              <button onClick={() => setAspectRatio("auto")}>Reset canvas</button>
-            </div>
-          </div>
-
-          <div className="sc-preview-stage">
-            {videoUrl ? (
-              <div
-                className="sc-video-canvas"
-                style={{
-                  aspectRatio: aspectRatio === "auto" ? undefined : aspectRatio,
-                }}
-              >
-                <video
-                  ref={videoRef}
-                  src={videoUrl}
-                  style={filterStyle}
-                  onPlay={() => setPlaying(true)}
-                  onPause={() => setPlaying(false)}
-                  onEnded={() => setPlaying(false)}
-                  onLoadedMetadata={(event) => {
-                    const value = event.currentTarget.duration;
-                    setDuration(value);
-                    event.currentTarget.playbackRate = speed;
-                    if (Number.isFinite(value)) addVideoToTimeline(value);
-                  }}
-                  onTimeUpdate={(event) =>
-                    setCurrentTime(event.currentTarget.currentTime)
-                  }
-                />
-              </div>
-            ) : (
-              <button
-                className="sc-empty-preview"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <span className="sc-empty-plus">＋</span>
-                <strong>Import media to start editing</strong>
-                <small>Choose a video from your device</small>
-              </button>
-            )}
-          </div>
-
-          <div className="sc-playback-bar">
-            <span>{timeLabel(currentTime)}</span>
-            <button onClick={() => seek(0)} disabled={!videoUrl} aria-label="Go to start">|◀</button>
-            <button
-              className="sc-play-button"
-              onClick={togglePlayback}
-              disabled={!videoUrl}
-              aria-label={playing ? "Pause" : "Play"}
-            >
-              {playing ? "Ⅱ" : "▶"}
-            </button>
-            <button onClick={() => seek(duration)} disabled={!videoUrl} aria-label="Go to end">▶|</button>
-            <span>{timeLabel(duration)}</span>
-          </div>
-        </section>
-
-        <aside className="sc-inspector">
-          <div className="sc-inspector-heading">
-            <strong>{selectedTitle}</strong>
-            <button
-              onClick={() => setPanelOpen(false)}
-              aria-label="Close panel"
-            >
-              ×
-            </button>
-          </div>
-
-          {!panelOpen && (
-            <div className="sc-inspector-empty">
-              Select a tool to edit your video.
-            </div>
-          )}
-
-          {panelOpen && activeTab === "media" && (
-            <div className="sc-inspector-content">
-              <button
-                className="sc-large-import"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                ＋ Import media
-              </button>
-              {videoUrl && <p className="sc-file-name">{fileName}</p>}
-            </div>
-          )}
-
-          {panelOpen && (activeTab === "effects" || activeTab === "adjust") && (
-            <div className="sc-inspector-content">
-              {visibleControls.map((control) => (
-                <div className="sc-control" key={control.key}>
-                  <div>
-                    <label htmlFor={`effect-${control.key}`}>
-                      {control.label}
-                    </label>
-                    <output>
-                      {effects[control.key]}{control.unit}
-                    </output>
-                  </div>
-                  <input
-                    id={`effect-${control.key}`}
-                    type="range"
-                    min={control.min}
-                    max={control.max}
-                    value={effects[control.key]}
-                    disabled={!videoUrl}
-                    onChange={(event) =>
-                      updateEffect(control.key, Number(event.target.value))
-                    }
-                  />
-                </div>
-              ))}
-              <button
-                className="sc-reset-button"
-                onClick={() => setEffects(defaults)}
-              >
-                Reset
-              </button>
-            </div>
-          )}
-
-          {panelOpen && activeTab === "speed" && (
-            <div className="sc-inspector-content">
-              <div className="sc-control">
-                <div>
-                  <label>Speed</label>
-                  <output>{speed}x</output>
-                </div>
-                <input
-                  type="range"
-                  min="0.25"
-                  max="4"
-                  step="0.05"
-                  value={speed}
-                  disabled={!videoUrl}
-                  onChange={(event) => setSpeed(Number(event.target.value))}
-                />
-              </div>
-              <div className="sc-speed-grid">
-                {speeds.map((value) => (
-                  <button
-                    key={value}
-                    className={speed === value ? "selected" : ""}
-                    disabled={!videoUrl}
-                    onClick={() => setSpeed(value)}
-                  >
-                    {value}x
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {panelOpen && activeTab === "format" && (
-            <div className="sc-inspector-content">
-              <strong className="sc-section-label">Canvas ratio</strong>
-              <div className="sc-ratio-grid">
-                {ratios.map((ratio) => (
-                  <button
-                    key={ratio.value}
-                    className={aspectRatio === ratio.value ? "selected" : ""}
-                    onClick={() => setAspectRatio(ratio.value)}
-                  >
-                    {ratio.label}
-                  </button>
-                ))}
-              </div>
-
-              <strong className="sc-section-label">Video framing</strong>
-              <div className="sc-ratio-grid">
-                <button
-                  className={fitMode === "contain" ? "selected" : ""}
-                  onClick={() => setFitMode("contain")}
-                >
-                  Fit
-                </button>
-                <button
-                  className={fitMode === "cover" ? "selected" : ""}
-                  onClick={() => setFitMode("cover")}
-                >
-                  Fill
-                </button>
-              </div>
-            </div>
-          )}
-        </aside>
-      </div>
-
-      <section className="sc-timeline-workspace">
-        <div className="sc-timeline-top">
-          <strong>Timeline</strong>
-          <span>{tracks.reduce((total, track) => total + track.clips.length, 0)} clips</span>
         </div>
 
         <div className="sc-timeline-scrubber">
@@ -555,18 +410,237 @@ export default function Home() {
         />
       </section>
 
-      <nav className="sc-mobile-tools" aria-label="Editing tools">
-        {editorTools.map((tool) => (
+      <nav className="sc-tool-dock" aria-label="Editing tools">
+        {tools.map((tool) => (
           <button
             key={tool.id}
-            className={panelOpen && activeTab === tool.id ? "selected" : ""}
+            className={activeTool === tool.id && panelOpen ? "active" : ""}
             onClick={() => openTool(tool.id)}
           >
-            <span>{tool.icon}</span>
-            <small>{tool.label}</small>
+            <span className="sc-tool-icon">{tool.icon}</span>
+            <span className="sc-tool-label">{tool.id}</span>
           </button>
         ))}
       </nav>
+
+      {panelOpen && (
+        <section className="sc-tool-panel">
+          <header className="sc-tool-panel-heading">
+            <strong>{selectedTool?.id}</strong>
+            <button
+              onClick={() => setPanelOpen(false)}
+              aria-label="Close tool panel"
+            >
+              ×
+            </button>
+          </header>
+
+          {activeTool === "Edit" && (
+            <div className="sc-tool-panel-content">
+              <button onClick={() => seek(0)} disabled={!videoUrl}>
+                Go to beginning
+              </button>
+              <button onClick={() => setFit("contain")} disabled={!videoUrl}>
+                Fit video
+              </button>
+              <button onClick={() => setFit("cover")} disabled={!videoUrl}>
+                Fill video
+              </button>
+            </div>
+          )}
+
+          {activeTool === "Audio" && (
+            <div className="sc-tool-panel-content">
+              <p>Audio tracks can be arranged in the timeline.</p>
+              <button
+                onClick={() => alert("Audio import will be connected with the audio timeline engine in the next implementation step.")}
+              >
+                Add audio
+              </button>
+            </div>
+          )}
+
+          {activeTool === "Text" && (
+            <div className="sc-tool-panel-content">
+              <p>Text overlays require the text rendering and export engine.</p>
+            </div>
+          )}
+
+          {activeTool === "Stickers" && (
+            <div className="sc-tool-panel-content">
+              <p>Sticker placement and export rendering are not connected yet.</p>
+            </div>
+          )}
+
+          {activeTool === "Overlay" && (
+            <div className="sc-tool-panel-content">
+              <p>Overlay media compositing is not connected yet.</p>
+            </div>
+          )}
+
+          {activeTool === "Effects" && (
+            <div className="sc-tool-panel-content">
+              {effectControls.slice(3).map((control) => (
+                <div className="sc-control" key={control.key}>
+                  <label>
+                    {control.label}
+                    <output>
+                      {effects[control.key]}{control.unit}
+                    </output>
+                  </label>
+                  <input
+                    type="range"
+                    min={control.min}
+                    max={control.max}
+                    value={effects[control.key]}
+                    disabled={!videoUrl}
+                    onChange={(event) =>
+                      updateEffect(control.key, Number(event.target.value))
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {activeTool === "Filters" && (
+            <div className="sc-tool-panel-content">
+              <button
+                disabled={!videoUrl}
+                onClick={() => setEffects(defaults)}
+              >
+                Original
+              </button>
+              <button
+                disabled={!videoUrl}
+                onClick={() =>
+                  setEffects((current) => ({
+                    ...current,
+                    saturation: 125,
+                    contrast: 110,
+                  }))
+                }
+              >
+                Vivid
+              </button>
+              <button
+                disabled={!videoUrl}
+                onClick={() =>
+                  setEffects((current) => ({
+                    ...current,
+                    sepia: 35,
+                    saturation: 80,
+                  }))
+                }
+              >
+                Warm
+              </button>
+              <button
+                disabled={!videoUrl}
+                onClick={() =>
+                  setEffects((current) => ({
+                    ...current,
+                    grayscale: 100,
+                  }))
+                }
+              >
+                B&W
+              </button>
+            </div>
+          )}
+
+          {activeTool === "Captions" && (
+            <div className="sc-tool-panel-content">
+              <p>Caption generation and subtitle timing are not connected yet.</p>
+            </div>
+          )}
+
+          {activeTool === "Enhance" && (
+            <div className="sc-tool-panel-content">
+              <p>Portrait and enhancement processing is not connected yet.</p>
+            </div>
+          )}
+
+          {activeTool === "Adjust" && (
+            <div className="sc-tool-panel-content">
+              {effectControls.slice(0, 3).map((control) => (
+                <div className="sc-control" key={control.key}>
+                  <label>
+                    {control.label}
+                    <output>
+                      {effects[control.key]}{control.unit}
+                    </output>
+                  </label>
+                  <input
+                    type="range"
+                    min={control.min}
+                    max={control.max}
+                    value={effects[control.key]}
+                    disabled={!videoUrl}
+                    onChange={(event) =>
+                      updateEffect(control.key, Number(event.target.value))
+                    }
+                  />
+                </div>
+              ))}
+              <button
+                onClick={() => setEffects(defaults)}
+                className="sc-reset-button"
+              >
+                Reset adjustments
+              </button>
+            </div>
+          )}
+
+          {activeTool === "Speed" && (
+            <div className="sc-tool-panel-content">
+              <div className="sc-control">
+                <label>
+                  Speed
+                  <output>{speed}x</output>
+                </label>
+                <input
+                  type="range"
+                  min="0.25"
+                  max="4"
+                  step="0.05"
+                  value={speed}
+                  disabled={!videoUrl}
+                  onChange={(event) => setSpeed(Number(event.target.value))}
+                />
+              </div>
+              <div className="sc-speed-options">
+                {speedOptions.map((value) => (
+                  <button
+                    key={value}
+                    className={speed === value ? "active" : ""}
+                    disabled={!videoUrl}
+                    onClick={() => setSpeed(value)}
+                  >
+                    {value}x
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeTool === "Format" && (
+            <div className="sc-tool-panel-content">
+              <div className="sc-ratio-options">
+                {ratios.map((item) => (
+                  <button
+                    key={item.value}
+                    className={ratio === item.value ? "active" : ""}
+                    onClick={() => setRatio(item.value)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       <input
         ref={fileInputRef}
