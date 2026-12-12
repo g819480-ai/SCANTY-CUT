@@ -241,7 +241,8 @@ export function useVideoExport() {
       effects: ExportEffects,
       speed: number,
       portrait: ExportPortraitSettings = defaultPortrait,
-      timelineClips?: ExportTimelineClip[]
+      timelineClips?: ExportTimelineClip[],
+      additionalAudio?: File | null
     ) => {
       if (isExporting) return;
 
@@ -259,6 +260,7 @@ export function useVideoExport() {
       outputUrlRef.current = null;
 
       let inputName = "";
+      let audioName = "";
       let outputFileName = "";
 
       try {
@@ -283,6 +285,7 @@ export function useVideoExport() {
           .replace(/[^a-z0-9]/g, "");
 
         inputName = `scanty-input.${ext}`;
+        audioName = "scanty-added-audio";
         outputFileName = "scanty-export.mp4";
 
         setStatus("Loading source video…");
@@ -338,7 +341,7 @@ export function useVideoExport() {
             outputFileName,
           ];
 
-          setStatus("Joining video clips and audio…");
+          setStatus("Joining video clips…");
 
           try {
             await ffmpeg.exec([
@@ -357,13 +360,9 @@ export function useVideoExport() {
               ...commonOutputArgs.slice(-2),
             ]);
           } catch {
-            setStatus("Rendering video without source audio…");
-
             try {
               await ffmpeg.deleteFile(outputFileName);
-            } catch {
-              // Output may not exist.
-            }
+            } catch {}
 
             await ffmpeg.exec([
               ...args,
@@ -429,6 +428,57 @@ export function useVideoExport() {
           await ffmpeg.exec(args);
         }
 
+        if (additionalAudio) {
+          setStatus("Adding imported audio…");
+
+          const audioExt = (
+            additionalAudio.name.split(".").pop() || "mp3"
+          )
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, "");
+
+          const audioInput = `${audioName}.${audioExt}`;
+
+          await ffmpeg.writeFile(
+            audioInput,
+            await fetchFile(additionalAudio)
+          );
+
+          const muxOutput = "scanty-audio-mix.mp4";
+
+          await ffmpeg.exec([
+            "-i",
+            outputFileName,
+            "-i",
+            audioInput,
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            "-y",
+            muxOutput,
+          ]);
+
+          try {
+            await ffmpeg.deleteFile(outputFileName);
+          } catch {}
+
+          await ffmpeg.rename(muxOutput, outputFileName);
+
+          try {
+            await ffmpeg.deleteFile(audioInput);
+          } catch {}
+        }
+
         setProgress(97);
         setStatus("Preparing finished video…");
 
@@ -472,14 +522,17 @@ export function useVideoExport() {
         setStatus("Export failed");
       } finally {
         if (ffmpegRef.current) {
-          for (const name of [inputName, outputFileName]) {
+          for (const name of [
+            inputName,
+            audioName,
+            outputFileName,
+            "scanty-audio-mix.mp4",
+          ]) {
             if (!name) continue;
 
             try {
               await ffmpegRef.current.deleteFile(name);
-            } catch {
-              // Temporary file may already be cleared.
-            }
+            } catch {}
           }
         }
 
