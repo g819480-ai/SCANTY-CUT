@@ -43,6 +43,22 @@ type Effects = {
   grain: number;
 };
 
+type TextLayer = {
+  id: string;
+  text: string;
+  start: number;
+  duration: number;
+  color: string;
+  size: number;
+};
+
+type StickerLayer = {
+  id: string;
+  emoji: string;
+  start: number;
+  duration: number;
+};
+
 const defaults: Effects = {
   brightness: 100,
   contrast: 100,
@@ -86,7 +102,7 @@ const effectControls: {
   { key: "brightness", label: "Brightness", min: 0, max: 200, unit: "%" },
   { key: "contrast", label: "Contrast", min: 0, max: 200, unit: "%" },
   { key: "saturation", label: "Saturation", min: 0, max: 200, unit: "%" },
-  { key: "blur", label: "Blur", min: 0, max: 12, unit: "" },
+  { key: "blur", label: "Blur", min: 0, max: 12, unit: "px" },
   { key: "grayscale", label: "Black & white", min: 0, max: 100, unit: "%" },
   { key: "sepia", label: "Vintage", min: 0, max: 100, unit: "%" },
   { key: "vignette", label: "Vignette", min: 0, max: 100, unit: "%" },
@@ -104,35 +120,79 @@ const ratios = [
 
 const speedOptions = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
+function makeId() {
+  return crypto.randomUUID();
+}
+
 export default function Home() {
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState("");
   const [fileName, setFileName] = useState("");
+
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [audioUrl, setAudioUrl] = useState("");
+
+  const [overlayFile, setOverlayFile] = useState<File | null>(null);
+  const [overlayUrl, setOverlayUrl] = useState("");
+
   const [effects, setEffects] = useState<Effects>(defaults);
   const [speed, setSpeed] = useState(1);
   const [ratio, setRatio] = useState("auto");
   const [fit, setFit] = useState<"contain" | "cover">("contain");
+
   const [activeTool, setActiveTool] = useState<Tool>("Edit");
   const [panelOpen, setPanelOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
+
   const [tracks, setTracks] = useState<TimelineTrack[]>(initialTracks);
   const [exportOpen, setExportOpen] = useState(false);
 
+  const [textValue, setTextValue] = useState("");
+  const [textLayers, setTextLayers] = useState<TextLayer[]>([]);
+  const [stickers, setStickers] = useState<StickerLayer[]>([]);
+  const [captionValue, setCaptionValue] = useState("");
+  const [captionLayers, setCaptionLayers] = useState<TextLayer[]>([]);
+  const [overlayVisible, setOverlayVisible] = useState(true);
+  const [overlayOpacity, setOverlayOpacity] = useState(75);
+
+  const [textColor, setTextColor] = useState("#ffffff");
+  const [textSize, setTextSize] = useState(30);
+
   const videoRef = useRef<HTMLVideoElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+  const audioInputRef = useRef<HTMLInputElement>(null);
+  const overlayInputRef = useRef<HTMLInputElement>(null);
+
   const exportState = useVideoExport();
 
   useEffect(() => {
     return () => {
       if (videoUrl) URL.revokeObjectURL(videoUrl);
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      if (overlayUrl) URL.revokeObjectURL(overlayUrl);
     };
-  }, [videoUrl]);
+  }, [videoUrl, audioUrl, overlayUrl]);
 
   useEffect(() => {
-    if (videoRef.current) videoRef.current.playbackRate = speed;
+    if (videoRef.current) {
+      videoRef.current.playbackRate = speed;
+    }
   }, [speed, videoUrl]);
+
+  useEffect(() => {
+    if (!audioRef.current) return;
+
+    audioRef.current.playbackRate = speed;
+
+    if (playing) {
+      void audioRef.current.play().catch(() => {});
+    } else {
+      audioRef.current.pause();
+    }
+  }, [playing, speed, audioUrl]);
 
   const previewStyle = useMemo<CSSProperties>(() => ({
     filter: [
@@ -146,11 +206,57 @@ export default function Home() {
     objectFit: fit,
   }), [effects, fit]);
 
+  const visibleText = textLayers.filter(
+    (layer) =>
+      currentTime >= layer.start &&
+      currentTime <= layer.start + layer.duration
+  );
+
+  const visibleCaptions = captionLayers.filter(
+    (layer) =>
+      currentTime >= layer.start &&
+      currentTime <= layer.start + layer.duration
+  );
+
+  const visibleStickers = stickers.filter(
+    (layer) =>
+      currentTime >= layer.start &&
+      currentTime <= layer.start + layer.duration
+  );
+
   function timeLabel(value: number) {
     if (!Number.isFinite(value)) return "00:00";
-    const m = Math.floor(value / 60).toString().padStart(2, "0");
-    const s = Math.floor(value % 60).toString().padStart(2, "0");
-    return `${m}:${s}`;
+
+    const minutes = Math.floor(value / 60).toString().padStart(2, "0");
+    const seconds = Math.floor(value % 60).toString().padStart(2, "0");
+
+    return `${minutes}:${seconds}`;
+  }
+
+  function addTimelineClip(
+    trackType: TimelineTrack["type"],
+    name: string,
+    type: TimelineClip["type"],
+    clipDuration: number,
+    color: string
+  ) {
+    const clip: TimelineClip = {
+      id: makeId(),
+      name,
+      type,
+      start: currentTime,
+      duration: Math.max(0.1, clipDuration),
+      sourceStart: 0,
+      color,
+    };
+
+    setTracks((current) =>
+      current.map((track) =>
+        track.type === trackType
+          ? { ...track, clips: [...track.clips, clip] }
+          : track
+      )
+    );
   }
 
   function importVideo(event: ChangeEvent<HTMLInputElement>) {
@@ -158,7 +264,7 @@ export default function Home() {
     if (!file) return;
 
     if (!file.type.startsWith("video/")) {
-      alert("Please select a video file.");
+      alert("Choose a valid video file.");
       event.target.value = "";
       return;
     }
@@ -166,6 +272,7 @@ export default function Home() {
     if (videoUrl) URL.revokeObjectURL(videoUrl);
 
     const url = URL.createObjectURL(file);
+
     setVideoFile(file);
     setVideoUrl(url);
     setFileName(file.name);
@@ -177,13 +284,68 @@ export default function Home() {
     setRatio("auto");
     setFit("contain");
     setTracks(initialTracks);
+    setTextLayers([]);
+    setCaptionLayers([]);
+    setStickers([]);
     exportState.clearExport();
+
+    event.target.value = "";
+  }
+
+  function importAudio(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("audio/")) {
+      alert("Choose a valid audio file.");
+      event.target.value = "";
+      return;
+    }
+
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+
+    const url = URL.createObjectURL(file);
+
+    setAudioFile(file);
+    setAudioUrl(url);
+
+    addTimelineClip("audio", file.name, "audio", duration || 30, "#b18ae9");
+
+    event.target.value = "";
+  }
+
+  function importOverlay(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      alert("Choose an image file.");
+      event.target.value = "";
+      return;
+    }
+
+    if (overlayUrl) URL.revokeObjectURL(overlayUrl);
+
+    const url = URL.createObjectURL(file);
+
+    setOverlayFile(file);
+    setOverlayUrl(url);
+    setOverlayVisible(true);
+
+    addTimelineClip(
+      "overlay",
+      file.name,
+      "overlay",
+      duration || 10,
+      "#e8a45c"
+    );
+
     event.target.value = "";
   }
 
   function addVideoToTimeline(value: number) {
     const clip: TimelineClip = {
-      id: crypto.randomUUID(),
+      id: makeId(),
       name: fileName,
       type: "video",
       start: 0,
@@ -203,12 +365,21 @@ export default function Home() {
 
   function seek(value: number) {
     const next = Math.max(0, Math.min(value, duration || value));
-    if (videoRef.current) videoRef.current.currentTime = next;
+
+    if (videoRef.current) {
+      videoRef.current.currentTime = next;
+    }
+
+    if (audioRef.current) {
+      audioRef.current.currentTime = next;
+    }
+
     setCurrentTime(next);
   }
 
   function togglePlayback() {
     const video = videoRef.current;
+
     if (!video) return;
 
     if (video.paused) {
@@ -225,6 +396,56 @@ export default function Home() {
 
   function updateEffect(key: keyof Effects, value: number) {
     setEffects((current) => ({ ...current, [key]: value }));
+  }
+
+  function addText() {
+    const value = textValue.trim();
+    if (!value) return;
+
+    const layer: TextLayer = {
+      id: makeId(),
+      text: value,
+      start: currentTime,
+      duration: Math.max(1, duration - currentTime),
+      color: textColor,
+      size: textSize,
+    };
+
+    setTextLayers((current) => [...current, layer]);
+
+    addTimelineClip("text", value, "text", layer.duration, "#55bda5");
+
+    setTextValue("");
+  }
+
+  function addCaption() {
+    const value = captionValue.trim();
+    if (!value) return;
+
+    const layer: TextLayer = {
+      id: makeId(),
+      text: value,
+      start: currentTime,
+      duration: 3,
+      color: "#ffffff",
+      size: 22,
+    };
+
+    setCaptionLayers((current) => [...current, layer]);
+    addTimelineClip("text", `Caption: ${value}`, "text", 3, "#55bda5");
+    setCaptionValue("");
+  }
+
+  function addSticker(emoji: string) {
+    const sticker: StickerLayer = {
+      id: makeId(),
+      emoji,
+      start: currentTime,
+      duration: Math.max(1, duration - currentTime),
+    };
+
+    setStickers((current) => [...current, sticker]);
+    addTimelineClip("overlay", emoji, "overlay", sticker.duration, "#f1c86a");
   }
 
   function startExport() {
@@ -264,9 +485,7 @@ export default function Home() {
       <header className="sc-topbar">
         <button
           className="sc-back-button"
-          onClick={() => {
-            if (panelOpen) setPanelOpen(false);
-          }}
+          onClick={() => setPanelOpen(false)}
           aria-label="Back"
         >
           ‹
@@ -282,7 +501,6 @@ export default function Home() {
             className="sc-top-export"
             disabled={!videoFile || exportState.isExporting}
             onClick={() => {
-              if (!videoFile) return;
               exportState.clearExport();
               setExportOpen(true);
               setPanelOpen(false);
@@ -306,6 +524,8 @@ export default function Home() {
               className="sc-video-canvas"
               style={{
                 aspectRatio: ratio === "auto" ? undefined : ratio,
+                position: "relative",
+                overflow: "hidden",
               }}
             >
               <video
@@ -319,17 +539,92 @@ export default function Home() {
                   const value = event.currentTarget.duration;
                   setDuration(value);
                   event.currentTarget.playbackRate = speed;
-                  if (Number.isFinite(value)) addVideoToTimeline(value);
+
+                  if (Number.isFinite(value)) {
+                    addVideoToTimeline(value);
+                  }
                 }}
                 onTimeUpdate={(event) =>
                   setCurrentTime(event.currentTarget.currentTime)
                 }
               />
+
+              {overlayUrl && overlayVisible && (
+                <img
+                  src={overlayUrl}
+                  alt="Image overlay"
+                  style={{
+                    position: "absolute",
+                    inset: "10%",
+                    width: "80%",
+                    height: "80%",
+                    objectFit: "contain",
+                    opacity: overlayOpacity / 100,
+                    pointerEvents: "none",
+                  }}
+                />
+              )}
+
+              {visibleText.map((layer) => (
+                <div
+                  key={layer.id}
+                  style={{
+                    position: "absolute",
+                    left: "50%",
+                    top: "45%",
+                    transform: "translate(-50%, -50%)",
+                    color: layer.color,
+                    fontSize: `${layer.size}px`,
+                    fontWeight: 800,
+                    textAlign: "center",
+                    width: "90%",
+                    textShadow: "0 2px 7px #000",
+                    pointerEvents: "none",
+                  }}
+                >
+                  {layer.text}
+                </div>
+              ))}
+
+              {visibleCaptions.map((layer) => (
+                <div
+                  key={layer.id}
+                  style={{
+                    position: "absolute",
+                    bottom: "8%",
+                    left: "5%",
+                    width: "90%",
+                    textAlign: "center",
+                    color: layer.color,
+                    fontSize: `${layer.size}px`,
+                    fontWeight: 700,
+                    textShadow: "0 2px 6px #000",
+                    pointerEvents: "none",
+                  }}
+                >
+                  {layer.text}
+                </div>
+              ))}
+
+              {visibleStickers.map((layer) => (
+                <div
+                  key={layer.id}
+                  style={{
+                    position: "absolute",
+                    top: "20%",
+                    right: "12%",
+                    fontSize: 48,
+                    pointerEvents: "none",
+                  }}
+                >
+                  {layer.emoji}
+                </div>
+              ))}
             </div>
           ) : (
             <button
               className="sc-empty-preview"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => videoInputRef.current?.click()}
             >
               <span>＋</span>
               <strong>Add a video</strong>
@@ -339,28 +634,23 @@ export default function Home() {
 
         <div className="sc-playback-bar">
           <span>{timeLabel(currentTime)}</span>
-          <button
-            onClick={() => seek(0)}
-            disabled={!videoUrl}
-            aria-label="Go to beginning"
-          >
+
+          <button onClick={() => seek(0)} disabled={!videoUrl}>
             |◀
           </button>
+
           <button
             className="sc-play-button"
             onClick={togglePlayback}
             disabled={!videoUrl}
-            aria-label={playing ? "Pause" : "Play"}
           >
             {playing ? "Ⅱ" : "▶"}
           </button>
-          <button
-            onClick={() => seek(duration)}
-            disabled={!videoUrl}
-            aria-label="Go to end"
-          >
+
+          <button onClick={() => seek(duration)} disabled={!videoUrl}>
             ▶|
           </button>
+
           <span>{timeLabel(duration)}</span>
         </div>
       </section>
@@ -368,18 +658,18 @@ export default function Home() {
       <section className="sc-timeline-area">
         <div className="sc-timeline-heading">
           <strong>Timeline</strong>
+
           <div className="sc-timeline-actions">
             <button
               onClick={() => seek(Math.max(0, currentTime - 1))}
               disabled={!videoUrl}
-              aria-label="Previous second"
             >
               −
             </button>
+
             <button
               onClick={() => seek(Math.min(duration, currentTime + 1))}
               disabled={!videoUrl}
-              aria-label="Next second"
             >
               +
             </button>
@@ -388,6 +678,7 @@ export default function Home() {
 
         <div className="sc-timeline-scrubber">
           <span>{timeLabel(currentTime)}</span>
+
           <input
             type="range"
             min="0"
@@ -398,6 +689,7 @@ export default function Home() {
             onChange={(event) => seek(Number(event.target.value))}
             aria-label="Timeline position"
           />
+
           <span>{timeLabel(duration)}</span>
         </div>
 
@@ -427,12 +719,7 @@ export default function Home() {
         <section className="sc-tool-panel">
           <header className="sc-tool-panel-heading">
             <strong>{selectedTool?.id}</strong>
-            <button
-              onClick={() => setPanelOpen(false)}
-              aria-label="Close tool panel"
-            >
-              ×
-            </button>
+            <button onClick={() => setPanelOpen(false)}>×</button>
           </header>
 
           {activeTool === "Edit" && (
@@ -441,40 +728,181 @@ export default function Home() {
                 Go to beginning
               </button>
               <button onClick={() => setFit("contain")} disabled={!videoUrl}>
-                Fit video
+                Fit
               </button>
               <button onClick={() => setFit("cover")} disabled={!videoUrl}>
-                Fill video
+                Fill
+              </button>
+              <button
+                onClick={() => videoInputRef.current?.click()}
+              >
+                Replace video
               </button>
             </div>
           )}
 
           {activeTool === "Audio" && (
             <div className="sc-tool-panel-content">
-              <p>Audio tracks can be arranged in the timeline.</p>
-              <button
-                onClick={() => alert("Audio import will be connected with the audio timeline engine in the next implementation step.")}
-              >
-                Add audio
+              <button onClick={() => audioInputRef.current?.click()}>
+                ＋ Add audio
               </button>
+
+              {audioFile && (
+                <>
+                  <p>{audioFile.name}</p>
+                  <audio
+                    ref={audioRef}
+                    src={audioUrl}
+                    controls
+                    style={{ width: "100%" }}
+                  />
+                  <button
+                    onClick={() => {
+                      if (audioUrl) URL.revokeObjectURL(audioUrl);
+                      setAudioFile(null);
+                      setAudioUrl("");
+                      if (audioRef.current) audioRef.current.pause();
+
+                      setTracks((current) =>
+                        current.map((track) =>
+                          track.type === "audio"
+                            ? { ...track, clips: [] }
+                            : track
+                        )
+                      );
+                    }}
+                  >
+                    Remove audio
+                  </button>
+                </>
+              )}
             </div>
           )}
 
           {activeTool === "Text" && (
             <div className="sc-tool-panel-content">
-              <p>Text overlays require the text rendering and export engine.</p>
+              <textarea
+                value={textValue}
+                onChange={(event) => setTextValue(event.target.value)}
+                placeholder="Enter your text"
+                rows={3}
+              />
+
+              <label>
+                Text color
+                <input
+                  type="color"
+                  value={textColor}
+                  onChange={(event) => setTextColor(event.target.value)}
+                />
+              </label>
+
+              <label>
+                Text size: {textSize}px
+                <input
+                  type="range"
+                  min="12"
+                  max="72"
+                  value={textSize}
+                  onChange={(event) => setTextSize(Number(event.target.value))}
+                />
+              </label>
+
+              <button onClick={addText} disabled={!textValue.trim() || !videoUrl}>
+                Add text to video
+              </button>
+
+              {textLayers.map((layer) => (
+                <div key={layer.id} className="sc-control">
+                  <span>{layer.text}</span>
+                  <button
+                    onClick={() =>
+                      setTextLayers((current) =>
+                        current.filter((item) => item.id !== layer.id)
+                      )
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
             </div>
           )}
 
           {activeTool === "Stickers" && (
             <div className="sc-tool-panel-content">
-              <p>Sticker placement and export rendering are not connected yet.</p>
+              <p>Choose a sticker</p>
+
+              <div className="sc-speed-options">
+                {["❤️", "⭐", "🔥", "😂", "✨", "🎉", "🌸", "💯", "👍", "🎵"].map(
+                  (emoji) => (
+                    <button
+                      key={emoji}
+                      onClick={() => addSticker(emoji)}
+                      disabled={!videoUrl}
+                      style={{ fontSize: 24 }}
+                    >
+                      {emoji}
+                    </button>
+                  )
+                )}
+              </div>
+
+              {stickers.map((sticker) => (
+                <div key={sticker.id} className="sc-control">
+                  <span>{sticker.emoji}</span>
+                  <button
+                    onClick={() =>
+                      setStickers((current) =>
+                        current.filter((item) => item.id !== sticker.id)
+                      )
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
             </div>
           )}
 
           {activeTool === "Overlay" && (
             <div className="sc-tool-panel-content">
-              <p>Overlay media compositing is not connected yet.</p>
+              <button onClick={() => overlayInputRef.current?.click()}>
+                ＋ Add image overlay
+              </button>
+
+              {overlayFile && (
+                <>
+                  <p>{overlayFile.name}</p>
+
+                  <label>
+                    Opacity: {overlayOpacity}%
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={overlayOpacity}
+                      onChange={(event) =>
+                        setOverlayOpacity(Number(event.target.value))
+                      }
+                    />
+                  </label>
+
+                  <button onClick={() => setOverlayVisible((value) => !value)}>
+                    {overlayVisible ? "Hide overlay" : "Show overlay"}
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      if (overlayUrl) URL.revokeObjectURL(overlayUrl);
+                      setOverlayFile(null);
+                      setOverlayUrl("");
+                    }}
+                  >
+                    Remove overlay
+                  </button>
+                </>
+              )}
             </div>
           )}
 
@@ -488,6 +916,7 @@ export default function Home() {
                       {effects[control.key]}{control.unit}
                     </output>
                   </label>
+
                   <input
                     type="range"
                     min={control.min}
@@ -505,12 +934,10 @@ export default function Home() {
 
           {activeTool === "Filters" && (
             <div className="sc-tool-panel-content">
-              <button
-                disabled={!videoUrl}
-                onClick={() => setEffects(defaults)}
-              >
+              <button onClick={() => setEffects(defaults)} disabled={!videoUrl}>
                 Original
               </button>
+
               <button
                 disabled={!videoUrl}
                 onClick={() =>
@@ -523,6 +950,7 @@ export default function Home() {
               >
                 Vivid
               </button>
+
               <button
                 disabled={!videoUrl}
                 onClick={() =>
@@ -535,6 +963,7 @@ export default function Home() {
               >
                 Warm
               </button>
+
               <button
                 disabled={!videoUrl}
                 onClick={() =>
@@ -546,18 +975,105 @@ export default function Home() {
               >
                 B&W
               </button>
+
+              <button
+                disabled={!videoUrl}
+                onClick={() =>
+                  setEffects((current) => ({
+                    ...current,
+                    saturation: 150,
+                    brightness: 110,
+                  }))
+                }
+              >
+                Bright
+              </button>
             </div>
           )}
 
           {activeTool === "Captions" && (
             <div className="sc-tool-panel-content">
-              <p>Caption generation and subtitle timing are not connected yet.</p>
+              <textarea
+                rows={3}
+                value={captionValue}
+                onChange={(event) => setCaptionValue(event.target.value)}
+                placeholder="Type a caption for this moment"
+              />
+
+              <button
+                onClick={addCaption}
+                disabled={!captionValue.trim() || !videoUrl}
+              >
+                Add caption at current position
+              </button>
+
+              {captionLayers.map((layer) => (
+                <div key={layer.id} className="sc-control">
+                  <span>{layer.text}</span>
+                  <button
+                    onClick={() =>
+                      setCaptionLayers((current) =>
+                        current.filter((item) => item.id !== layer.id)
+                      )
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
             </div>
           )}
 
           {activeTool === "Enhance" && (
             <div className="sc-tool-panel-content">
-              <p>Portrait and enhancement processing is not connected yet.</p>
+              <button
+                disabled={!videoUrl}
+                onClick={() =>
+                  setEffects((current) => ({
+                    ...current,
+                    brightness: 108,
+                    contrast: 108,
+                    saturation: 112,
+                    blur: 0,
+                  }))
+                }
+              >
+                Auto enhance
+              </button>
+
+              <button
+                disabled={!videoUrl}
+                onClick={() =>
+                  setEffects((current) => ({
+                    ...current,
+                    brightness: 115,
+                    contrast: 105,
+                    saturation: 105,
+                  }))
+                }
+              >
+                Brighten video
+              </button>
+
+              <button
+                disabled={!videoUrl}
+                onClick={() =>
+                  setEffects((current) => ({
+                    ...current,
+                    blur: 0,
+                    contrast: 115,
+                  }))
+                }
+              >
+                Sharpen appearance
+              </button>
+
+              <button
+                disabled={!videoUrl}
+                onClick={() => setEffects(defaults)}
+              >
+                Reset enhancement
+              </button>
             </div>
           )}
 
@@ -571,6 +1087,7 @@ export default function Home() {
                       {effects[control.key]}{control.unit}
                     </output>
                   </label>
+
                   <input
                     type="range"
                     min={control.min}
@@ -583,10 +1100,8 @@ export default function Home() {
                   />
                 </div>
               ))}
-              <button
-                onClick={() => setEffects(defaults)}
-                className="sc-reset-button"
-              >
+
+              <button onClick={() => setEffects(defaults)}>
                 Reset adjustments
               </button>
             </div>
@@ -599,6 +1114,7 @@ export default function Home() {
                   Speed
                   <output>{speed}x</output>
                 </label>
+
                 <input
                   type="range"
                   min="0.25"
@@ -609,6 +1125,7 @@ export default function Home() {
                   onChange={(event) => setSpeed(Number(event.target.value))}
                 />
               </div>
+
               <div className="sc-speed-options">
                 {speedOptions.map((value) => (
                   <button
@@ -643,11 +1160,27 @@ export default function Home() {
       )}
 
       <input
-        ref={fileInputRef}
+        ref={videoInputRef}
         className="sc-hidden-input"
         type="file"
         accept="video/*"
         onChange={importVideo}
+      />
+
+      <input
+        ref={audioInputRef}
+        className="sc-hidden-input"
+        type="file"
+        accept="audio/*"
+        onChange={importAudio}
+      />
+
+      <input
+        ref={overlayInputRef}
+        className="sc-hidden-input"
+        type="file"
+        accept="image/*"
+        onChange={importOverlay}
       />
 
       <ExportPanel
