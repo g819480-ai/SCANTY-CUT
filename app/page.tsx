@@ -275,6 +275,45 @@ export default function Home() {
     setView("editor");
   }
 
+  async function beginProjects(files: File[]) {
+    if (!files.length) return;
+    await beginProject(files[0]);
+
+    // The existing editor intentionally opens one source per project. Preserve
+    // the user's native/browser selection order by persisting the remaining
+    // selected assets as additional local projects, then open the first item.
+    for (const [index, file] of files.slice(1).entries()) {
+      const timestamp = Date.now() + index + 1;
+      await saveProject({
+        id: crypto.randomUUID(),
+        name: file.name || `Untitled ${index + 2}`,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        mediaType: file.type.startsWith("image/") ? "image" : "video",
+        mediaBlob: file,
+        state: {
+          tracks: initialTracks,
+          effects: defaults,
+          speed: 1,
+          ratio: "auto",
+          fit: "contain",
+          currentTime: 0,
+          textLayers: [],
+          captionLayers: [],
+          stickers: [],
+          overlayVisible: true,
+          overlayOpacity: 75,
+          textColor: "#ffffff",
+          textSize: 30,
+        },
+      });
+    }
+
+    const items = await listProjects();
+    projectsRef.current = items;
+    setProjects(items);
+  }
+
   async function openProject(project: StoredProject) {
     const file = new File([project.mediaBlob], project.name, { type: project.mediaBlob.type });
     setProjectId(project.id);
@@ -977,7 +1016,7 @@ export default function Home() {
         exportPreference={exportPreference}
         onThemeChange={setTheme}
         onExportPreferenceChange={setExportPreference}
-        onNewProject={(file) => void beginProject(file)}
+        onNewProjects={(files) => void beginProjects(files)}
         onOpenProject={(project) => void openProject(project)}
         onRenameProject={(project) => void renameProject(project)}
         onDeleteProject={(project) => void removeProject(project)}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { StoredProject } from "@/lib/projectStore";
+import { pickNativeMedia } from "@/lib/nativeMediaPicker";
 
 type HomeScreenProps = {
   projects: StoredProject[];
@@ -9,7 +10,7 @@ type HomeScreenProps = {
   exportPreference: "mp4" | "webm";
   onThemeChange: (value: "light" | "system") => void;
   onExportPreferenceChange: (value: "mp4" | "webm") => void;
-  onNewProject: (file: File) => void;
+  onNewProjects: (files: File[]) => void;
   onOpenProject: (project: StoredProject) => void;
   onRenameProject: (project: StoredProject) => void;
   onDeleteProject: (project: StoredProject) => void;
@@ -35,10 +36,11 @@ function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
   return <svg className="sc-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
-export default function HomeScreen({ projects, theme, exportPreference, onThemeChange, onExportPreferenceChange, onNewProject, onOpenProject, onRenameProject, onDeleteProject, onClearProjects }: HomeScreenProps) {
+export default function HomeScreen({ projects, theme, exportPreference, onThemeChange, onExportPreferenceChange, onNewProjects, onOpenProject, onRenameProject, onDeleteProject, onClearProjects }: HomeScreenProps) {
   const [section, setSection] = useState<"home" | "projects" | "settings">("home");
   const [query, setQuery] = useState("");
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [pickerMode, setPickerMode] = useState<"video" | "photo">("video");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -50,7 +52,20 @@ export default function HomeScreen({ projects, theme, exportPreference, onThemeC
 
   const visibleProjects = projects.filter((project) => project.name.toLowerCase().includes(query.toLowerCase())).slice(0, section === "projects" ? projects.length : 6);
   const storageBytes = projects.reduce((sum, project) => sum + project.mediaBlob.size + (project.audioBlob?.size ?? 0), 0);
-  const chooseMedia = () => inputRef.current?.click();
+  const chooseMedia = async (kind: "video" | "photo") => {
+    setPickerMode(kind);
+    try {
+      const nativeFiles = await pickNativeMedia(kind);
+      if (nativeFiles) {
+        onNewProjects(nativeFiles);
+        return;
+      }
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not open the media picker.");
+      return;
+    }
+    inputRef.current?.click();
+  };
   const dateLabel = (value: number) => new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
   return (
@@ -75,13 +90,13 @@ export default function HomeScreen({ projects, theme, exportPreference, onThemeC
       ) : (
         <>
           <section className="sc-create-grid">
-            <button className="sc-create-tile" onClick={chooseMedia}><span className="sc-create-icon"><Icon name="plus" size={25} /></span><strong>New video</strong></button>
-            <button className="sc-create-tile" onClick={chooseMedia}><span className="sc-create-icon"><Icon name="image" size={25} /></span><strong>Edit photo</strong></button>
-            <input ref={inputRef} className="sc-hidden-input" type="file" accept="video/*,image/*" onChange={(event) => { const file = event.target.files?.[0]; if (file) onNewProject(file); event.target.value = ""; }} />
+            <button className="sc-create-tile" onClick={() => void chooseMedia("video")}><span className="sc-create-icon"><Icon name="plus" size={25} /></span><strong>New video</strong></button>
+            <button className="sc-create-tile" onClick={() => void chooseMedia("photo")}><span className="sc-create-icon"><Icon name="image" size={25} /></span><strong>Edit photo</strong></button>
+            <input ref={inputRef} className="sc-hidden-input" type="file" accept={pickerMode === "video" ? "video/*" : "image/*"} multiple onChange={(event) => { const files = Array.from(event.target.files ?? []); if (files.length) onNewProjects(files); event.target.value = ""; }} />
           </section>
 
           <div className="sc-quick-actions" aria-label="Project actions">
-            <button onClick={chooseMedia}><Icon name="scissors" size={24} /><span>New edit</span></button>
+            <button onClick={() => void chooseMedia("video")}><Icon name="scissors" size={24} /><span>New edit</span></button>
             <button onClick={() => setSection("projects")}><Icon name="grid" size={24} /><span>All projects</span></button>
             <button onClick={() => setSection("settings")}><Icon name="settings" size={24} /><span>Preferences</span></button>
             <button onClick={() => setSection("projects")}><Icon name="more" size={24} /><span>More</span></button>
@@ -98,7 +113,7 @@ export default function HomeScreen({ projects, theme, exportPreference, onThemeC
       <nav className="sc-home-nav" aria-label="Primary navigation">
         <button className={section === "home" ? "active" : ""} onClick={() => setSection("home")}><Icon name="home" size={23} /><span>Home</span></button>
         <button className={section === "projects" ? "active" : ""} onClick={() => setSection("projects")}><Icon name="grid" size={22} /><span>Projects</span></button>
-        <button className="sc-nav-create" onClick={chooseMedia} aria-label="Create new video"><Icon name="plus" size={24} /></button>
+        <button className="sc-nav-create" onClick={() => void chooseMedia("video")} aria-label="Create new video"><Icon name="plus" size={24} /></button>
         <button className={section === "settings" ? "active" : ""} onClick={() => setSection("settings")}><Icon name="user" size={23} /><span>Me</span></button>
       </nav>
     </main>

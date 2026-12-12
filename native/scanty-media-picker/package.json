@@ -1,0 +1,11 @@
+{
+  "name": "@scanty/media-picker",
+  "version": "0.1.0",
+  "private": true,
+  "files": ["ios", "README.md"],
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  }
+}
