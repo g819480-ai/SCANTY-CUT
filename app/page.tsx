@@ -10,7 +10,20 @@ import {
 } from "react";
 
 import ExportPanel from "@/components/ExportPanel";
+import Timeline, {
+  type TimelineClip,
+  type TimelineTrack,
+} from "@/components/Timeline";
 import { useVideoExport } from "@/hooks/useVideoExport";
+
+type EditorTab =
+  | "media"
+  | "audio"
+  | "text"
+  | "effects"
+  | "adjust"
+  | "speed"
+  | "portrait";
 
 type EffectValues = {
   brightness: number;
@@ -23,7 +36,12 @@ type EffectValues = {
   grain: number;
 };
 
-type EditorTab = "media" | "audio" | "text" | "effects" | "adjust" | "speed";
+type PortraitSettings = {
+  brightness: number;
+  warmth: number;
+  softness: number;
+  saturation: number;
+};
 
 const initialEffects: EffectValues = {
   brightness: 100,
@@ -36,7 +54,68 @@ const initialEffects: EffectValues = {
   grain: 0,
 };
 
-const controls: {
+const initialPortrait: PortraitSettings = {
+  brightness: 0,
+  warmth: 0,
+  softness: 0,
+  saturation: 100,
+};
+
+const initialTracks: TimelineTrack[] = [
+  {
+    id: "video-track-1",
+    name: "Video 1",
+    type: "video",
+    clips: [],
+  },
+  {
+    id: "audio-track-1",
+    name: "Audio 1",
+    type: "audio",
+    clips: [],
+  },
+  {
+    id: "overlay-track-1",
+    name: "Overlay 1",
+    type: "overlay",
+    clips: [],
+  },
+  {
+    id: "text-track-1",
+    name: "Text 1",
+    type: "text",
+    clips: [],
+  },
+];
+
+const speedPresets = [
+  0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4,
+];
+
+const aspectRatios = [
+  { label: "Original", value: "auto" },
+  { label: "9:16", value: "9 / 16" },
+  { label: "4:5", value: "4 / 5" },
+  { label: "3:4", value: "3 / 4" },
+  { label: "1:1", value: "1 / 1" },
+  { label: "16:9", value: "16 / 9" },
+];
+
+const tools: {
+  id: EditorTab;
+  icon: string;
+  label: string;
+}[] = [
+  { id: "media", icon: "▧", label: "Media" },
+  { id: "audio", icon: "♫", label: "Audio" },
+  { id: "text", icon: "T", label: "Text" },
+  { id: "portrait", icon: "◉", label: "Portrait" },
+  { id: "effects", icon: "✧", label: "Effects" },
+  { id: "adjust", icon: "◐", label: "Adjust" },
+  { id: "speed", icon: "◷", label: "Speed" },
+];
+
+const effectControls: {
   key: keyof EffectValues;
   label: string;
   min: number;
@@ -44,46 +123,110 @@ const controls: {
   unit: string;
   group: "adjust" | "effects";
 }[] = [
-  { key: "brightness", label: "Brightness", min: 0, max: 200, unit: "%", group: "adjust" },
-  { key: "contrast", label: "Contrast", min: 0, max: 200, unit: "%", group: "adjust" },
-  { key: "saturation", label: "Saturation", min: 0, max: 200, unit: "%", group: "adjust" },
-  { key: "blur", label: "Blur", min: 0, max: 12, unit: "px", group: "effects" },
-  { key: "grayscale", label: "Black & white", min: 0, max: 100, unit: "%", group: "effects" },
-  { key: "sepia", label: "Vintage", min: 0, max: 100, unit: "%", group: "effects" },
-  { key: "vignette", label: "Vignette", min: 0, max: 100, unit: "%", group: "effects" },
-  { key: "grain", label: "Film grain", min: 0, max: 100, unit: "%", group: "effects" },
-];
-
-const speedPresets = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
-
-const tools: { id: EditorTab; icon: string; label: string }[] = [
-  { id: "media", icon: "▧", label: "Media" },
-  { id: "audio", icon: "♫", label: "Audio" },
-  { id: "text", icon: "T", label: "Text" },
-  { id: "effects", icon: "✧", label: "Effects" },
-  { id: "adjust", icon: "◐", label: "Adjust" },
-  { id: "speed", icon: "◷", label: "Speed" },
+  {
+    key: "brightness",
+    label: "Brightness",
+    min: 0,
+    max: 200,
+    unit: "%",
+    group: "adjust",
+  },
+  {
+    key: "contrast",
+    label: "Contrast",
+    min: 0,
+    max: 200,
+    unit: "%",
+    group: "adjust",
+  },
+  {
+    key: "saturation",
+    label: "Saturation",
+    min: 0,
+    max: 200,
+    unit: "%",
+    group: "adjust",
+  },
+  {
+    key: "blur",
+    label: "Blur",
+    min: 0,
+    max: 12,
+    unit: "px",
+    group: "effects",
+  },
+  {
+    key: "grayscale",
+    label: "Black & white",
+    min: 0,
+    max: 100,
+    unit: "%",
+    group: "effects",
+  },
+  {
+    key: "sepia",
+    label: "Vintage",
+    min: 0,
+    max: 100,
+    unit: "%",
+    group: "effects",
+  },
+  {
+    key: "vignette",
+    label: "Vignette",
+    min: 0,
+    max: 100,
+    unit: "%",
+    group: "effects",
+  },
+  {
+    key: "grain",
+    label: "Film grain",
+    min: 0,
+    max: 100,
+    unit: "%",
+    group: "effects",
+  },
 ];
 
 export default function Home() {
   const [videoUrl, setVideoUrl] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState("");
-  const [effects, setEffects] = useState<EffectValues>(initialEffects);
-  const [activeTab, setActiveTab] = useState<EditorTab>("effects");
+
+  const [effects, setEffects] =
+    useState<EffectValues>(initialEffects);
+
+  const [portrait, setPortrait] =
+    useState<PortraitSettings>(initialPortrait);
+
+  const [aspectRatio, setAspectRatio] = useState("auto");
+  const [fitMode, setFitMode] = useState<"contain" | "cover">(
+    "contain"
+  );
+
+  const [activeTab, setActiveTab] =
+    useState<EditorTab>("portrait");
+
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
 
+  const [tracks, setTracks] =
+    useState<TimelineTrack[]>(initialTracks);
+
   const exportState = useVideoExport();
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     return () => {
-      if (videoUrl) URL.revokeObjectURL(videoUrl);
+      if (videoUrl) {
+        URL.revokeObjectURL(videoUrl);
+      }
     };
   }, [videoUrl]);
 
@@ -93,21 +236,27 @@ export default function Home() {
     }
   }, [speed, videoUrl]);
 
-  const filterStyle = useMemo(
-    () => ({
-      filter: `
-        brightness(${effects.brightness}%)
-        contrast(${effects.contrast}%)
-        saturate(${effects.saturation}%)
-        blur(${effects.blur}px)
-        grayscale(${effects.grayscale}%)
-        sepia(${effects.sepia}%)
-      `,
-    }),
-    [effects]
-  );
+  const filterStyle = useMemo(() => {
+    const brightness =
+      effects.brightness + portrait.brightness;
 
-  const visibleControls = controls.filter((control) =>
+    const warmth =
+      portrait.warmth / 100;
+
+    return {
+      filter: `
+        brightness(${brightness}%)
+        contrast(${effects.contrast}%)
+        saturate(${effects.saturation * portrait.saturation / 100}%)
+        blur(${effects.blur + portrait.softness / 20}px)
+        grayscale(${effects.grayscale}%)
+        sepia(${Math.max(effects.sepia, warmth * 35)}%)
+      `,
+      objectFit: fitMode,
+    } as React.CSSProperties;
+  }, [effects, portrait, fitMode]);
+
+  const visibleControls = effectControls.filter((control) =>
     activeTab === "effects"
       ? control.group === "effects"
       : control.group === "adjust"
@@ -115,6 +264,7 @@ export default function Home() {
 
   function uploadVideo(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
+
     if (!file) return;
 
     if (!file.type.startsWith("video/")) {
@@ -128,19 +278,66 @@ export default function Home() {
     setVideoUrl(nextUrl);
     setVideoFile(file);
     setFileName(file.name);
+
     setCurrentTime(0);
     setDuration(0);
     setPlaying(false);
     setSpeed(1);
+
     setEffects(initialEffects);
+    setPortrait(initialPortrait);
+    setAspectRatio("auto");
+    setFitMode("contain");
+
+    setTracks(initialTracks);
     setExportOpen(false);
+
     exportState.clearExport();
 
     event.target.value = "";
   }
 
+  function addImportedVideoToTimeline(
+    videoDuration: number
+  ) {
+    const clip: TimelineClip = {
+      id: crypto.randomUUID(),
+      name: fileName,
+      type: "video",
+      start: 0,
+      duration: videoDuration,
+      sourceStart: 0,
+      color: "#315766",
+    };
+
+    setTracks((current) => {
+      const videoTrack = current.find(
+        (track) => track.type === "video"
+      );
+
+      if (!videoTrack) {
+        return [
+          ...current,
+          {
+            id: crypto.randomUUID(),
+            name: "Video 1",
+            type: "video",
+            clips: [clip],
+          },
+        ];
+      }
+
+      return current.map((track) =>
+        track.id === videoTrack.id
+          ? { ...track, clips: [clip] }
+          : track
+      );
+    });
+  }
+
   function togglePlayback() {
     const video = videoRef.current;
+
     if (!video) return;
 
     if (video.paused) {
@@ -151,24 +348,59 @@ export default function Home() {
   }
 
   function seek(value: number) {
+    const safeTime = Math.max(
+      0,
+      Math.min(value, duration || value)
+    );
+
     if (videoRef.current) {
-      videoRef.current.currentTime = value;
+      videoRef.current.currentTime = safeTime;
     }
-    setCurrentTime(value);
+
+    setCurrentTime(safeTime);
   }
 
-  function updateEffect(key: keyof EffectValues, value: number) {
-    setEffects((current) => ({ ...current, [key]: value }));
+  function updateEffect(
+    key: keyof EffectValues,
+    value: number
+  ) {
+    setEffects((current) => ({
+      ...current,
+      [key]: value,
+    }));
+  }
+
+  function updatePortrait(
+    key: keyof PortraitSettings,
+    value: number
+  ) {
+    setPortrait((current) => ({
+      ...current,
+      [key]: value,
+    }));
   }
 
   function resetEffects() {
     setEffects(initialEffects);
   }
 
+  function resetPortrait() {
+    setPortrait(initialPortrait);
+    setAspectRatio("auto");
+    setFitMode("contain");
+  }
+
   function formatTime(time: number) {
     if (!Number.isFinite(time)) return "00:00";
-    const minutes = Math.floor(time / 60).toString().padStart(2, "0");
-    const seconds = Math.floor(time % 60).toString().padStart(2, "0");
+
+    const minutes = Math.floor(time / 60)
+      .toString()
+      .padStart(2, "0");
+
+    const seconds = Math.floor(time % 60)
+      .toString()
+      .padStart(2, "0");
+
     return `${minutes}:${seconds}`;
   }
 
@@ -177,13 +409,21 @@ export default function Home() {
       alert("Import a video before exporting.");
       return;
     }
+
     exportState.clearExport();
     setExportOpen(true);
   }
 
   function startExport() {
     if (!videoFile) return;
-    void exportState.exportVideo(videoFile, effects, speed);
+
+    // Existing exporter currently handles the source video,
+    // effects and speed. Portrait framing is not yet exported.
+    void exportState.exportVideo(
+      videoFile,
+      effects,
+      speed
+    );
   }
 
   return (
@@ -231,10 +471,14 @@ export default function Home() {
             {tools.map((tool) => (
               <button
                 key={tool.id}
-                className={`sidebar-link ${activeTab === tool.id ? "active" : ""}`}
+                className={`sidebar-link ${
+                  activeTab === tool.id ? "active" : ""
+                }`}
                 onClick={() => setActiveTab(tool.id)}
               >
-                <span className="nav-icon">{tool.icon}</span>
+                <span className="nav-icon">
+                  {tool.icon}
+                </span>
                 {tool.label}
               </button>
             ))}
@@ -284,8 +528,8 @@ export default function Home() {
           <div className="storage-note">
             <span className="note-icon">◈</span>
             <p>
-              Your source media stays on your device during this editing
-              session.
+              Your source media stays on your device
+              during this editing session.
             </p>
           </div>
 
@@ -310,13 +554,25 @@ export default function Home() {
               <span className="preview-badge">
                 <span className="live-dot" /> PREVIEW
               </span>
-              <span className="preview-badge">LOCAL SESSION</span>
+              <span className="preview-badge">
+                LOCAL SESSION
+              </span>
             </div>
           </div>
 
           <div className="preview-stage">
             {videoUrl ? (
-              <div className="video-frame">
+              <div
+                className="video-frame"
+                style={{
+                  aspectRatio:
+                    aspectRatio === "auto"
+                      ? undefined
+                      : aspectRatio,
+                  maxHeight: "100%",
+                  margin: "auto",
+                }}
+              >
                 <video
                   ref={videoRef}
                   src={videoUrl}
@@ -325,34 +581,51 @@ export default function Home() {
                   onPause={() => setPlaying(false)}
                   onEnded={() => setPlaying(false)}
                   onLoadedMetadata={(event) => {
-                    setDuration(event.currentTarget.duration);
+                    const actualDuration =
+                      event.currentTarget.duration;
+
+                    setDuration(actualDuration);
                     event.currentTarget.playbackRate = speed;
+
+                    if (Number.isFinite(actualDuration)) {
+                      addImportedVideoToTimeline(actualDuration);
+                    }
                   }}
                   onTimeUpdate={(event) =>
-                    setCurrentTime(event.currentTarget.currentTime)
+                    setCurrentTime(
+                      event.currentTarget.currentTime
+                    )
                   }
                 />
 
                 {effects.vignette > 0 && (
                   <div
                     className="vignette-overlay"
-                    style={{ opacity: effects.vignette / 100 }}
+                    style={{
+                      opacity: effects.vignette / 100,
+                    }}
                   />
                 )}
 
                 {effects.grain > 0 && (
                   <div
                     className="grain-overlay"
-                    style={{ opacity: effects.grain / 180 }}
+                    style={{
+                      opacity: effects.grain / 180,
+                    }}
                   />
                 )}
               </div>
             ) : (
               <div className="preview-empty">
                 <div className="preview-empty-icon">▶</div>
-                <span className="eyebrow">YOUR CREATIVE SPACE</span>
+                <span className="eyebrow">
+                  YOUR CREATIVE SPACE
+                </span>
                 <h2>Your story starts here.</h2>
-                <p>Import a video to begin editing your project.</p>
+                <p>
+                  Import a video to begin editing your project.
+                </p>
 
                 <button
                   className="button button-primary"
@@ -412,7 +685,9 @@ export default function Home() {
               max={duration || 0}
               step="0.01"
               value={Math.min(currentTime, duration || 0)}
-              onChange={(event) => seek(Number(event.target.value))}
+              onChange={(event) =>
+                seek(Number(event.target.value))
+              }
               disabled={!videoUrl}
             />
 
@@ -421,7 +696,9 @@ export default function Home() {
               <select
                 aria-label="Playback speed"
                 value={speed}
-                onChange={(event) => setSpeed(Number(event.target.value))}
+                onChange={(event) =>
+                  setSpeed(Number(event.target.value))
+                }
                 disabled={!videoUrl}
               >
                 {speedPresets.map((value) => (
@@ -433,104 +710,204 @@ export default function Home() {
             </div>
           </div>
 
-          <section className="timeline-section">
-            <div className="timeline-header">
-              <div>
-                <span className="eyebrow">ARRANGE YOUR PROJECT</span>
-                <h2>Timeline</h2>
-              </div>
-              <span className="timeline-mode">Video track · V1</span>
-            </div>
+          <Timeline
+            tracks={tracks}
+            currentTime={currentTime}
+            duration={duration}
+            onSeek={seek}
+            onChange={setTracks}
+          />
 
-            <div className="timeline-ruler">
-              <span>00:00</span>
-              <span>00:05</span>
-              <span>00:10</span>
-              <span>00:15</span>
-              <span>00:20</span>
-              <span>00:25</span>
-            </div>
-
-            <div className="track-row">
-              <div className="track-label">
-                <strong>V1</strong>
-                <small>Video</small>
-              </div>
-
-              <div className="track-lane">
-                {fileName ? (
-                  <div
-                    className="clip-block"
-                    style={{
-                      width: `${Math.max(
-                        18,
-                        Math.min(100, (duration / 25) * 100 || 30)
-                      )}%`,
-                    }}
-                  >
-                    <span className="clip-icon">▰</span>
-                    <span className="clip-name">{fileName}</span>
-                    <span className="clip-speed">{speed}x</span>
-                  </div>
-                ) : (
-                  <div className="track-placeholder">
-                    Import a video to start your timeline
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="track-row">
-              <div className="track-label audio-label">
-                <strong>A1</strong>
-                <small>Audio</small>
-              </div>
-              <div className="track-lane">
-                <div className="track-placeholder">
-                  Add audio tracks in the next editing stage
-                </div>
-              </div>
-            </div>
-
-            <div className="timeline-footer">
-              <span>Playback speed: {speed}x</span>
-              <span>Changes are previewed live</span>
-            </div>
-          </section>
+          <div className="timeline-footer">
+            <span>Playback speed: {speed}x</span>
+            <span>
+              {tracks.reduce(
+                (total, track) => total + track.clips.length,
+                0
+              )}{" "}
+              timeline clips
+            </span>
+          </div>
         </section>
 
         <aside className="right-panel">
           <div className="properties-heading">
             <div>
-              <span className="eyebrow">EDIT YOUR CLIP</span>
+              <span className="eyebrow">EDIT YOUR PROJECT</span>
               <h2>
-                {activeTab === "adjust"
-                  ? "Adjustments"
-                  : activeTab === "speed"
-                    ? "Speed"
-                    : activeTab === "effects"
-                      ? "Effects"
-                      : activeTab === "audio"
-                        ? "Audio tools"
-                        : activeTab === "text"
-                          ? "Text tools"
-                          : "Properties"}
+                {activeTab === "portrait"
+                  ? "Portrait Studio"
+                  : activeTab === "adjust"
+                    ? "Adjustments"
+                    : activeTab === "speed"
+                      ? "Speed"
+                      : activeTab === "effects"
+                        ? "Effects"
+                        : activeTab === "audio"
+                          ? "Audio Studio"
+                          : activeTab === "text"
+                            ? "Text Studio"
+                            : "Properties"}
               </h2>
             </div>
             <span className="properties-menu">···</span>
           </div>
 
-          {activeTab === "effects" || activeTab === "adjust" ? (
+          {activeTab === "portrait" ? (
+            <div className="portrait-panel">
+              <div className="portrait-intro">
+                <span className="portrait-icon">◉</span>
+                <div>
+                  <strong>Portrait workspace</strong>
+                  <small>
+                    Format, framing and portrait finishing
+                  </small>
+                </div>
+              </div>
+
+              <div className="portrait-group">
+                <strong>Canvas ratio</strong>
+                <div className="portrait-ratios">
+                  {aspectRatios.map((ratio) => (
+                    <button
+                      key={ratio.value}
+                      type="button"
+                      className={
+                        aspectRatio === ratio.value
+                          ? "selected"
+                          : ""
+                      }
+                      onClick={() =>
+                        setAspectRatio(ratio.value)
+                      }
+                    >
+                      {ratio.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="portrait-group">
+                <strong>Video framing</strong>
+                <div className="properties-tabs">
+                  <button
+                    className={
+                      fitMode === "contain" ? "active" : ""
+                    }
+                    onClick={() => setFitMode("contain")}
+                  >
+                    Fit
+                  </button>
+                  <button
+                    className={
+                      fitMode === "cover" ? "active" : ""
+                    }
+                    onClick={() => setFitMode("cover")}
+                  >
+                    Fill
+                  </button>
+                </div>
+              </div>
+
+              <div className="portrait-group">
+                <strong>Portrait finishing</strong>
+                <small>
+                  These adjustments currently affect the whole
+                  video frame, not individual facial features.
+                </small>
+
+                {(
+                  [
+                    {
+                      key: "brightness",
+                      label: "Portrait brightness",
+                      min: -50,
+                      max: 50,
+                      unit: "",
+                    },
+                    {
+                      key: "warmth",
+                      label: "Warmth",
+                      min: -100,
+                      max: 100,
+                      unit: "",
+                    },
+                    {
+                      key: "softness",
+                      label: "Soft focus",
+                      min: 0,
+                      max: 20,
+                      unit: "",
+                    },
+                    {
+                      key: "saturation",
+                      label: "Color",
+                      min: 0,
+                      max: 200,
+                      unit: "%",
+                    },
+                  ] as const
+                ).map((control) => (
+                  <div className="control" key={control.key}>
+                    <div className="control-label">
+                      <label>{control.label}</label>
+                      <output>
+                        {portrait[control.key]}
+                        {control.unit}
+                      </output>
+                    </div>
+
+                    <input
+                      type="range"
+                      min={control.min}
+                      max={control.max}
+                      value={portrait[control.key]}
+                      disabled={!videoUrl}
+                      onChange={(event) =>
+                        updatePortrait(
+                          control.key,
+                          Number(event.target.value)
+                        )
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="portrait-notice">
+                <strong>Advanced portrait tools</strong>
+                <p>
+                  Face-aware skin retouching, eye enhancement,
+                  subject separation and background replacement
+                  require dedicated face detection and
+                  segmentation processing. They are not
+                  simulated by these controls.
+                </p>
+              </div>
+
+              <button
+                className="reset-all-button"
+                onClick={resetPortrait}
+              >
+                Reset portrait settings
+              </button>
+            </div>
+          ) : activeTab === "effects" ||
+            activeTab === "adjust" ? (
             <>
               <div className="properties-tabs">
                 <button
-                  className={activeTab === "effects" ? "active" : ""}
+                  className={
+                    activeTab === "effects" ? "active" : ""
+                  }
                   onClick={() => setActiveTab("effects")}
                 >
                   Effects
                 </button>
                 <button
-                  className={activeTab === "adjust" ? "active" : ""}
+                  className={
+                    activeTab === "adjust" ? "active" : ""
+                  }
                   onClick={() => setActiveTab("adjust")}
                 >
                   Adjust
@@ -546,16 +923,25 @@ export default function Home() {
                   </strong>
                   <small>Changes update the preview live</small>
                 </div>
-                <button className="reset-button" onClick={resetEffects}>
+
+                <button
+                  className="reset-button"
+                  onClick={resetEffects}
+                >
                   Reset
                 </button>
               </div>
 
               <div className="control-list">
                 {visibleControls.map((control) => (
-                  <div className="control" key={control.key}>
+                  <div
+                    className="control"
+                    key={control.key}
+                  >
                     <div className="control-label">
-                      <label htmlFor={control.key}>{control.label}</label>
+                      <label htmlFor={control.key}>
+                        {control.label}
+                      </label>
                       <output>
                         {effects[control.key]}
                         {control.unit}
@@ -597,7 +983,9 @@ export default function Home() {
                 step="0.05"
                 value={speed}
                 disabled={!videoUrl}
-                onChange={(event) => setSpeed(Number(event.target.value))}
+                onChange={(event) =>
+                  setSpeed(Number(event.target.value))
+                }
               />
 
               <div className="speed-range-labels">
@@ -609,7 +997,9 @@ export default function Home() {
                 {speedPresets.map((value) => (
                   <button
                     key={value}
-                    className={speed === value ? "selected" : ""}
+                    className={
+                      speed === value ? "selected" : ""
+                    }
                     onClick={() => setSpeed(value)}
                     disabled={!videoUrl}
                   >
@@ -622,11 +1012,18 @@ export default function Home() {
             <div className="effect-tip">
               <span>✦</span>
               <p>
-                <strong>{activeTab === "audio" ? "Audio studio" : activeTab === "text" ? "Text studio" : "Media library"}</strong>
+                <strong>
+                  {activeTab === "audio"
+                    ? "Audio Studio"
+                    : activeTab === "text"
+                      ? "Text Studio"
+                      : "Media Library"}
+                </strong>
                 <br />
-                This tool category is part of the upcoming editor build. We
-                will add its real editing and export functionality in the
-                next stages.
+                This workspace is being integrated with the
+                timeline, preview and export engine. Its
+                editing controls will be connected before
+                being presented as working features.
               </p>
             </div>
           )}
@@ -636,8 +1033,8 @@ export default function Home() {
             <p>
               <strong>Non-destructive editing</strong>
               <br />
-              Your original video stays unchanged. Export creates a new MP4
-              with the supported adjustments and speed applied.
+              Your original video stays unchanged. Export
+              creates a new video file.
             </p>
           </div>
 
@@ -645,10 +1042,11 @@ export default function Home() {
             className="reset-all-button"
             onClick={() => {
               resetEffects();
+              resetPortrait();
               setSpeed(1);
             }}
           >
-            Reset clip settings
+            Reset project adjustments
           </button>
         </aside>
       </div>
@@ -680,6 +1078,7 @@ export default function Home() {
           <strong>SCANTY CUT</strong>
           <span className="status-version">STUDIO</span>
         </span>
+
         <span className="status-right">
           Browser-based editing · Local media processing
         </span>
