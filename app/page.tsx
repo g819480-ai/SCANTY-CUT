@@ -2,7 +2,7 @@
 "use client";
 
 import {
-  ChangeEvent,
+  type ChangeEvent,
   useEffect,
   useMemo,
   useRef,
@@ -15,6 +15,7 @@ import Timeline, {
   type TimelineTrack,
 } from "@/components/Timeline";
 import { useVideoExport } from "@/hooks/useVideoExport";
+import "./capcut-mobile.css";
 
 type EditorTab =
   | "media"
@@ -23,7 +24,12 @@ type EditorTab =
   | "effects"
   | "adjust"
   | "speed"
-  | "portrait";
+  | "portrait"
+  | "stickers"
+  | "overlay"
+  | "captions"
+  | "filters"
+  | "format";
 
 type EffectValues = {
   brightness: number;
@@ -109,10 +115,15 @@ const tools: {
   { id: "media", icon: "▧", label: "Media" },
   { id: "audio", icon: "♫", label: "Audio" },
   { id: "text", icon: "T", label: "Text" },
-  { id: "portrait", icon: "◉", label: "Portrait" },
+  { id: "stickers", icon: "✿", label: "Stickers" },
   { id: "effects", icon: "✧", label: "Effects" },
+  { id: "overlay", icon: "▣", label: "Overlay" },
+  { id: "captions", icon: "CC", label: "Captions" },
+  { id: "filters", icon: "◒", label: "Filters" },
   { id: "adjust", icon: "◐", label: "Adjust" },
+  { id: "portrait", icon: "◉", label: "Portrait" },
   { id: "speed", icon: "◷", label: "Speed" },
+  { id: "format", icon: "▤", label: "Format" },
 ];
 
 const effectControls: {
@@ -201,12 +212,15 @@ export default function Home() {
     useState<PortraitSettings>(initialPortrait);
 
   const [aspectRatio, setAspectRatio] = useState("auto");
-  const [fitMode, setFitMode] = useState<"contain" | "cover">(
-    "contain"
-  );
+
+  const [fitMode, setFitMode] =
+    useState<"contain" | "cover">("contain");
 
   const [activeTab, setActiveTab] =
-    useState<EditorTab>("portrait");
+    useState<EditorTab>("media");
+
+  const [mobilePanelOpen, setMobilePanelOpen] =
+    useState(false);
 
   const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(false);
@@ -240,8 +254,7 @@ export default function Home() {
     const brightness =
       effects.brightness + portrait.brightness;
 
-    const warmth =
-      portrait.warmth / 100;
+    const warmth = portrait.warmth / 100;
 
     return {
       filter: `
@@ -261,6 +274,16 @@ export default function Home() {
       ? control.group === "effects"
       : control.group === "adjust"
   );
+
+  function openTool(tab: EditorTab) {
+    if (tab === "media") {
+      fileInputRef.current?.click();
+      return;
+    }
+
+    setActiveTab(tab);
+    setMobilePanelOpen(true);
+  }
 
   function uploadVideo(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -412,18 +435,38 @@ export default function Home() {
 
     exportState.clearExport();
     setExportOpen(true);
+    setMobilePanelOpen(false);
   }
 
   function startExport() {
-  if (!videoFile) return;
+    if (!videoFile) return;
 
-  void exportState.exportVideo(
-    videoFile,
-    effects,
-    speed,
-    portrait
-  );
-}
+    void exportState.exportVideo(
+      videoFile,
+      effects,
+      speed,
+      portrait
+    );
+  }
+
+  function panelTitle() {
+    const titles: Record<EditorTab, string> = {
+      media: "Media",
+      audio: "Audio Studio",
+      text: "Text Studio",
+      effects: "Effects",
+      adjust: "Adjustments",
+      speed: "Speed",
+      portrait: "Portrait Studio",
+      stickers: "Stickers",
+      overlay: "Overlay",
+      captions: "Captions",
+      filters: "Filters",
+      format: "Canvas format",
+    };
+
+    return titles[activeTab];
+  }
 
   return (
     <main className="app-shell">
@@ -473,11 +516,9 @@ export default function Home() {
                 className={`sidebar-link ${
                   activeTab === tool.id ? "active" : ""
                 }`}
-                onClick={() => setActiveTab(tool.id)}
+                onClick={() => openTool(tool.id)}
               >
-                <span className="nav-icon">
-                  {tool.icon}
-                </span>
+                <span className="nav-icon">{tool.icon}</span>
                 {tool.label}
               </button>
             ))}
@@ -729,26 +770,25 @@ export default function Home() {
           </div>
         </section>
 
-        <aside className="right-panel">
+        <aside
+          className={`right-panel ${
+            mobilePanelOpen ? "mobile-panel-open" : ""
+          }`}
+        >
           <div className="properties-heading">
             <div>
               <span className="eyebrow">EDIT YOUR PROJECT</span>
-              <h2>
-                {activeTab === "portrait"
-                  ? "Portrait Studio"
-                  : activeTab === "adjust"
-                    ? "Adjustments"
-                    : activeTab === "speed"
-                      ? "Speed"
-                      : activeTab === "effects"
-                        ? "Effects"
-                        : activeTab === "audio"
-                          ? "Audio Studio"
-                          : activeTab === "text"
-                            ? "Text Studio"
-                            : "Properties"}
-              </h2>
+              <h2>{panelTitle()}</h2>
             </div>
+
+            <button
+              className="mobile-panel-close"
+              onClick={() => setMobilePanelOpen(false)}
+              aria-label="Close editing panel"
+            >
+              ×
+            </button>
+
             <span className="properties-menu">···</span>
           </div>
 
@@ -1007,22 +1047,58 @@ export default function Home() {
                 ))}
               </div>
             </section>
+          ) : activeTab === "format" ? (
+            <div className="portrait-panel">
+              <div className="portrait-group">
+                <strong>Canvas ratio</strong>
+                <div className="portrait-ratios">
+                  {aspectRatios.map((ratio) => (
+                    <button
+                      key={ratio.value}
+                      type="button"
+                      className={
+                        aspectRatio === ratio.value
+                          ? "selected"
+                          : ""
+                      }
+                      onClick={() =>
+                        setAspectRatio(ratio.value)
+                      }
+                    >
+                      {ratio.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="portrait-group">
+                <strong>Fit or Fill</strong>
+                <div className="properties-tabs">
+                  <button
+                    className={fitMode === "contain" ? "active" : ""}
+                    onClick={() => setFitMode("contain")}
+                  >
+                    Fit
+                  </button>
+                  <button
+                    className={fitMode === "cover" ? "active" : ""}
+                    onClick={() => setFitMode("cover")}
+                  >
+                    Fill
+                  </button>
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="effect-tip">
               <span>✦</span>
               <p>
-                <strong>
-                  {activeTab === "audio"
-                    ? "Audio Studio"
-                    : activeTab === "text"
-                      ? "Text Studio"
-                      : "Media Library"}
-                </strong>
+                <strong>{panelTitle()}</strong>
                 <br />
-                This workspace is being integrated with the
-                timeline, preview and export engine. Its
-                editing controls will be connected before
-                being presented as working features.
+                This tool is included in the editor navigation,
+                but its editing engine has not been implemented
+                yet. We will connect its real functionality
+                before presenting it as a working feature.
               </p>
             </div>
           )}
@@ -1049,6 +1125,24 @@ export default function Home() {
           </button>
         </aside>
       </div>
+
+      <nav className="mobile-tool-dock" aria-label="Editing tools">
+        {tools.map((tool) => (
+          <button
+            key={tool.id}
+            type="button"
+            className={
+              activeTab === tool.id && mobilePanelOpen
+                ? "active"
+                : ""
+            }
+            onClick={() => openTool(tool.id)}
+          >
+            <span>{tool.icon}</span>
+            <small>{tool.label}</small>
+          </button>
+        ))}
+      </nav>
 
       <input
         ref={fileInputRef}
