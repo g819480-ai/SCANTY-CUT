@@ -24,6 +24,16 @@ export type ExportPortraitSettings = {
   saturation: number;
 };
 
+export type ExportTimelineClip = {
+  id: string;
+  name: string;
+  type: "video";
+  start: number;
+  duration: number;
+  sourceStart: number;
+  color?: string;
+};
+
 const defaultPortrait: ExportPortraitSettings = {
   brightness: 0,
   warmth: 0,
@@ -55,29 +65,26 @@ function videoFilter(
   speed: number,
   portrait: ExportPortraitSettings
 ) {
-  const combinedBrightness =
+  const brightness =
     effects.brightness - 100 + portrait.brightness;
 
-  const combinedSaturation =
+  const saturation =
     (effects.saturation / 100) *
     (portrait.saturation / 100);
 
-  const combinedBlur =
-    effects.blur + portrait.softness / 20;
+  const blur = effects.blur + portrait.softness / 20;
 
   const filters = [
     [
       "eq",
-      `brightness=${(combinedBrightness / 100).toFixed(3)}`,
+      `brightness=${(brightness / 100).toFixed(3)}`,
       `contrast=${(effects.contrast / 100).toFixed(3)}`,
-      `saturation=${combinedSaturation.toFixed(3)}`,
+      `saturation=${saturation.toFixed(3)}`,
     ].join(":"),
   ];
 
-  if (combinedBlur > 0) {
-    filters.push(
-      `boxblur=${Math.max(1, Math.round(combinedBlur))}:1`
-    );
+  if (blur > 0) {
+    filters.push(`boxblur=${Math.max(1, Math.round(blur))}:1`);
   }
 
   if (effects.grayscale > 0) {
@@ -147,6 +154,55 @@ function videoFilter(
   return filters.join(",");
 }
 
+function buildTimelineFilter(
+  clips: ExportTimelineClip[],
+  effects: ExportEffects,
+  speed: number,
+  portrait: ExportPortraitSettings
+) {
+  const ordered = [...clips].sort(
+    (a, b) => a.start - b.start
+  );
+
+  const parts: string[] = [];
+  const labels: string[] = [];
+
+  ordered.forEach((clip, index) => {
+    const sourceLabel = `source${index}`;
+    const outputLabel = `clip${index}`;
+
+    parts.push(
+      `[0:v:0]split=1[${sourceLabel}]`
+    );
+
+    parts.push(
+      `[${sourceLabel}]trim=start=${Math.max(
+        0,
+        clip.sourceStart
+      ).toFixed(4)}:duration=${Math.max(
+        0.05,
+        clip.duration
+      ).toFixed(4)},setpts=PTS-STARTPTS${
+        speed !== 1
+          ? `/(${speed.toFixed(5)})`
+          : ""
+      },${videoFilter(
+        effects,
+        1,
+        portrait
+      )}[${outputLabel}]`
+    );
+
+    labels.push(`[${outputLabel}]`);
+  });
+
+  parts.push(
+    `${labels.join("")}concat=n=${ordered.length}:v=1:a=0[outv]`
+  );
+
+  return parts.join(";");
+}
+
 export function useVideoExport() {
   const ffmpegRef = useRef<FFmpeg | null>(null);
   const outputUrlRef = useRef<string | null>(null);
@@ -163,13 +219,14 @@ export function useVideoExport() {
       file: File,
       effects: ExportEffects,
       speed: number,
-      portrait: ExportPortraitSettings = defaultPortrait
+      portrait: ExportPortraitSettings = defaultPortrait,
+      timelineClips?: ExportTimelineClip[]
     ) => {
       if (isExporting) return;
 
       setIsExporting(true);
       setProgress(2);
-      setStatus("Starting browser export engine…");
+      setStatus("Starting export…");
       setError("");
       setOutputUrl("");
       setOutputName("");
@@ -189,12 +246,9 @@ export function useVideoExport() {
 
         ffmpeg.on("progress", ({ progress: value }) => {
           setProgress(
-            Math.max(
-              5,
-              Math.min(96, Math.round(value * 90 + 5))
-            )
+            Math.max(5, Math.min(96, Math.round(value * 90 + 5)))
           );
-          setStatus("Rendering your video…");
+          setStatus("Rendering video…");
         });
 
         const ext = (
@@ -213,15 +267,66 @@ export function useVideoExport() {
           await fetchFile(file)
         );
 
-        const args = [
-          "-i",
-          inputName,
-          "-map",
-          "0:v:0",
-          "-map",
-          "0:a?",
-          "-vf",
-          videoFilter(effects, speed, portrait),
+        const validClips = (timelineClips || [])
+          .filter(
+            (clip) =>
+              clip.type === "video" &&
+              Number.isFinite(clip.start) &&
+              Number.isFinite(clip.duration) &&
+              Number.isFinite(clip.sourceStart) &&
+              clip.duration > 0 &&
+              clip.sourceStart >= 0
+          )
+          .sort((a, b) => a.start - b.start);
+
+        const args: string[] = ["-i", inputName];
+
+        if (validClips.length > 0) {
+          if (validClips.length === 1) {
+            const clip = validClips[0];
+
+            args.push(
+              "-ss",
+              clip.sourceStart.toFixed(4),
+              "-t",
+              clip.duration.toFixed(4),
+              "-map",
+              "0:v:0",
+              "-map",
+              "0:a?",
+              "-vf",
+              videoFilter(effects, speed, portrait)
+            );
+          } else {
+            args.push(
+              "-filter_complex",
+              buildTimelineFilter(
+                validClips,
+                effects,
+                speed,
+                portrait
+              ),
+              "-map",
+              "[outv]",
+              "-an"
+            );
+          }
+        } else {
+          args.push(
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a?",
+            "-vf",
+            videoFilter(effects, speed, portrait)
+          );
+        }
+
+        if (speed !== 1 && validClips.length <= 1) {
+          args.push("-af", audioSpeedFilter(speed));
+        }
+
+        args.push(
           "-c:v",
           "libx264",
           "-preset",
@@ -236,45 +341,34 @@ export function useVideoExport() {
           "192k",
           "-movflags",
           "+faststart",
-        ];
-
-        if (speed !== 1) {
-          args.push(
-            "-af",
-            audioSpeedFilter(speed)
-          );
-        }
-
-        args.push("-y", outputFileName);
+          "-y",
+          outputFileName
+        );
 
         setProgress(8);
-        setStatus("Applying adjustments and rendering MP4…");
+        setStatus("Applying edits and rendering MP4…");
 
         await ffmpeg.exec(args);
 
         const result = await ffmpeg.readFile(outputFileName);
 
         if (typeof result === "string") {
-          throw new Error(
-            "The export engine returned an invalid video."
-          );
+          throw new Error("The export engine returned an invalid video.");
         }
 
         const bytes = new Uint8Array(result.byteLength);
         bytes.set(result);
 
-        const blob = new Blob(
-          [bytes.buffer],
-          { type: "video/mp4" }
-        );
+        const blob = new Blob([bytes.buffer], {
+          type: "video/mp4",
+        });
 
         const url = URL.createObjectURL(blob);
 
-        const name =
-          `${
-            file.name.replace(/\.[^.]+$/, "") ||
-            "scanty-cut-export"
-          }.mp4`;
+        const name = `${
+          file.name.replace(/\.[^.]+$/, "") ||
+          "scanty-cut-export"
+        }.mp4`;
 
         outputUrlRef.current = url;
         setOutputUrl(url);
@@ -289,17 +383,14 @@ export function useVideoExport() {
 
         setError(
           /memory|allocation|out of memory/i.test(message)
-            ? "This video is too large for available browser memory. Try a shorter or lower-resolution clip."
+            ? "This video is too large for available browser memory. Try a shorter video."
             : message
         );
 
         setStatus("Export failed");
       } finally {
         if (ffmpegRef.current) {
-          for (const name of [
-            inputName,
-            outputFileName,
-          ]) {
+          for (const name of [inputName, outputFileName]) {
             if (!name) continue;
 
             try {
