@@ -1,9 +1,30 @@
 
 "use client";
 
-import { useMemo, useState, type DragEvent } from "react";
+import { useCallback, useRef, useState } from "react";
+import { fetchFile } from "@ffmpeg/util";
+import type { FFmpeg } from "@ffmpeg/ffmpeg";
+import { getFFmpeg } from "@/lib/ffmpeg";
 
-export type TimelineClip = {
+export type ExportEffects = {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  blur: number;
+  grayscale: number;
+  sepia: number;
+  vignette: number;
+  grain: number;
+};
+
+export type ExportPortraitSettings = {
+  brightness: number;
+  warmth: number;
+  softness: number;
+  saturation: number;
+};
+
+export type ExportTimelineClip = {
   id: string;
   name: string;
   type: "video" | "audio" | "image" | "text";
@@ -13,443 +34,438 @@ export type TimelineClip = {
   color?: string;
 };
 
-export type TimelineTrack = {
-  id: string;
-  name: string;
-  type: "video" | "audio" | "overlay" | "text";
-  clips: TimelineClip[];
+const defaultPortrait: ExportPortraitSettings = {
+  brightness: 0,
+  warmth: 0,
+  softness: 0,
+  saturation: 100,
 };
 
-type TimelineProps = {
-  tracks: TimelineTrack[];
-  currentTime: number;
-  duration: number;
-  onSeek: (time: number) => void;
-  onChange: (tracks: TimelineTrack[]) => void;
-};
+function audioSpeedFilter(speed: number) {
+  let remaining = speed;
+  const filters: string[] = [];
 
-const MIN_CLIP_DURATION = 0.1;
+  while (remaining < 0.5) {
+    filters.push("atempo=0.5");
+    remaining /= 0.5;
+  }
 
-function createId() {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  while (remaining > 2) {
+    filters.push("atempo=2");
+    remaining /= 2;
+  }
+
+  filters.push(`atempo=${remaining.toFixed(5)}`);
+  return filters.join(",");
 }
 
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
+function videoFilter(
+  effects: ExportEffects,
+  speed: number,
+  portrait: ExportPortraitSettings
+) {
+  const brightness =
+    effects.brightness - 100 + portrait.brightness;
+
+  const saturation =
+    (effects.saturation / 100) *
+    (portrait.saturation / 100);
+
+  const blur =
+    effects.blur + portrait.softness / 20;
+
+  const filters = [
+    [
+      "eq",
+      `brightness=${(brightness / 100).toFixed(3)}`,
+      `contrast=${(effects.contrast / 100).toFixed(3)}`,
+      `saturation=${saturation.toFixed(3)}`,
+    ].join(":"),
+  ];
+
+  if (blur > 0) {
+    filters.push(
+      `boxblur=${Math.max(1, Math.round(blur))}:1`
+    );
+  }
+
+  if (effects.grayscale > 0) {
+    filters.push(
+      `hue=s=${(1 - effects.grayscale / 100).toFixed(3)}`
+    );
+  }
+
+  if (effects.sepia > 0) {
+    const amount = effects.sepia / 100;
+
+    filters.push(
+      "colorchannelmixer=" +
+        [
+          `rr=${(1 - 0.607 * amount).toFixed(4)}`,
+          `rg=${(0.769 * amount).toFixed(4)}`,
+          `rb=${(0.189 * amount).toFixed(4)}`,
+          `gr=${(0.349 * amount).toFixed(4)}`,
+          `gg=${(1 - 0.314 * amount).toFixed(4)}`,
+          `gb=${(0.168 * amount).toFixed(4)}`,
+          `br=${(0.272 * amount).toFixed(4)}`,
+          `bg=${(0.534 * amount).toFixed(4)}`,
+          `bb=${(1 - 0.869 * amount).toFixed(4)}`,
+        ].join(":")
+    );
+  }
+
+  if (portrait.warmth !== 0) {
+    const warmth = portrait.warmth / 100;
+    const red = warmth * 0.22;
+    const blue = -warmth * 0.22;
+
+    filters.push(
+      [
+        "colorbalance",
+        `rs=${red.toFixed(3)}`,
+        `bs=${blue.toFixed(3)}`,
+        `rm=${(red * 0.65).toFixed(3)}`,
+        `bm=${(blue * 0.65).toFixed(3)}`,
+      ].join(":")
+    );
+  }
+
+  if (effects.vignette > 0) {
+    filters.push(
+      `vignette=angle=${(
+        (Math.PI / 4) *
+        effects.vignette /
+        100
+      ).toFixed(4)}`
+    );
+  }
+
+  if (effects.grain > 0) {
+    filters.push(
+      `noise=alls=${Math.max(
+        1,
+        Math.round(effects.grain * 0.4)
+      )}:allf=t+u`
+    );
+  }
+
+  if (speed !== 1) {
+    filters.push(`setpts=PTS/${speed.toFixed(5)}`);
+  }
+
+  return filters.join(",");
 }
 
-export default function Timeline({
-  tracks,
-  currentTime,
-  duration,
-  onSeek,
-  onChange,
-}: TimelineProps) {
-  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [draggingClip, setDraggingClip] = useState<string | null>(null);
+function buildTimelineFilter(
+  clips: ExportTimelineClip[],
+  effects: ExportEffects,
+  speed: number,
+  portrait: ExportPortraitSettings
+) {
+  const sorted = [...clips]
+    .filter(
+      (clip) =>
+        clip.type === "video" &&
+        Number.isFinite(clip.start) &&
+        Number.isFinite(clip.duration) &&
+        Number.isFinite(clip.sourceStart) &&
+        clip.duration > 0 &&
+        clip.sourceStart >= 0
+    )
+    .sort((a, b) => a.start - b.start);
 
-  const pixelsPerSecond = 48 * zoom;
-  const timelineDuration = Math.max(duration, 30);
+  if (sorted.length === 0) {
+    throw new Error(
+      "There are no valid video clips on the timeline."
+    );
+  }
 
-  const selectedClip = useMemo(
-    () =>
-      tracks.flatMap((track) => track.clips).find(
-        (clip) => clip.id === selectedClipId
-      ) ?? null,
-    [tracks, selectedClipId]
+  const filters: string[] = [];
+  const labels: string[] = [];
+
+  sorted.forEach((clip, index) => {
+    const label = `clip${index}`;
+
+    const sourceEnd =
+      clip.sourceStart + clip.duration;
+
+    filters.push(
+      `[0:v:0]trim=start=${clip.sourceStart.toFixed(5)}:end=${sourceEnd.toFixed(5)},setpts=PTS-STARTPTS,${videoFilter(
+        effects,
+        speed,
+        portrait
+      )}[${label}]`
+    );
+
+    labels.push(`[${label}]`);
+  });
+
+  if (sorted.length === 1) {
+    filters.push(
+      `${labels[0]}null[outv]`
+    );
+  } else {
+    filters.push(
+      `${labels.join("")}concat=n=${sorted.length}:v=1:a=0[outv]`
+    );
+  }
+
+  return filters.join(";");
+}
+
+export function useVideoExport() {
+  const ffmpegRef = useRef<FFmpeg | null>(null);
+  const outputUrlRef = useRef<string | null>(null);
+
+  const [isExporting, setIsExporting] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [outputUrl, setOutputUrl] = useState("");
+  const [outputName, setOutputName] = useState("");
+
+  const exportVideo = useCallback(
+    async (
+      file: File,
+      effects: ExportEffects,
+      speed: number,
+      portrait: ExportPortraitSettings = defaultPortrait,
+      timelineClips?: ExportTimelineClip[]
+    ) => {
+      if (isExporting) return;
+
+      setIsExporting(true);
+      setProgress(2);
+      setStatus("Starting browser export engine…");
+      setError("");
+      setOutputUrl("");
+      setOutputName("");
+
+      if (outputUrlRef.current) {
+        URL.revokeObjectURL(outputUrlRef.current);
+      }
+
+      outputUrlRef.current = null;
+
+      let inputName = "";
+      let outputFileName = "";
+
+      try {
+        const ffmpeg = await getFFmpeg();
+        ffmpegRef.current = ffmpeg;
+
+        ffmpeg.on("progress", ({ progress: value }) => {
+          setProgress(
+            Math.max(
+              5,
+              Math.min(96, Math.round(value * 90 + 5))
+            )
+          );
+          setStatus("Rendering your video…");
+        });
+
+        const ext = (
+          file.name.split(".").pop() || "mp4"
+        )
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, "");
+
+        inputName = `scanty-input.${ext}`;
+        outputFileName = "scanty-export.mp4";
+
+        setStatus("Loading source video…");
+
+        await ffmpeg.writeFile(
+          inputName,
+          await fetchFile(file)
+        );
+
+        const validClips = (timelineClips || []).filter(
+          (clip) =>
+            clip.type === "video" &&
+            clip.duration > 0 &&
+            clip.sourceStart >= 0
+        );
+
+        const hasTimeline = validClips.length > 0;
+
+        const args: string[] = [
+          "-i",
+          inputName,
+        ];
+
+        if (hasTimeline) {
+          setStatus("Preparing timeline clips…");
+
+          const filterGraph = buildTimelineFilter(
+            validClips,
+            effects,
+            speed,
+            portrait
+          );
+
+          args.push(
+            "-filter_complex",
+            filterGraph,
+            "-map",
+            "[outv]"
+          );
+
+          // Preserve the source audio for now.
+          // Timeline audio editing will be connected separately.
+          args.push(
+            "-map",
+            "0:a?"
+          );
+
+          if (speed !== 1) {
+            args.push(
+              "-af",
+              audioSpeedFilter(speed)
+            );
+          }
+        } else {
+          args.push(
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a?",
+            "-vf",
+            videoFilter(effects, speed, portrait)
+          );
+
+          if (speed !== 1) {
+            args.push(
+              "-af",
+              audioSpeedFilter(speed)
+            );
+          }
+        }
+
+        args.push(
+          "-c:v",
+          "libx264",
+          "-preset",
+          "ultrafast",
+          "-crf",
+          "23",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "192k",
+          "-shortest",
+          "-movflags",
+          "+faststart",
+          "-y",
+          outputFileName
+        );
+
+        setProgress(8);
+        setStatus("Rendering your edited MP4…");
+
+        await ffmpeg.exec(args);
+
+        const result = await ffmpeg.readFile(outputFileName);
+
+        if (typeof result === "string") {
+          throw new Error(
+            "The export engine returned an invalid video."
+          );
+        }
+
+        const bytes = new Uint8Array(result.byteLength);
+        bytes.set(result);
+
+        const blob = new Blob(
+          [bytes.buffer],
+          { type: "video/mp4" }
+        );
+
+        const url = URL.createObjectURL(blob);
+
+        const name =
+          `${
+            file.name.replace(/\.[^.]+$/, "") ||
+            "scanty-cut-export"
+          }.mp4`;
+
+        outputUrlRef.current = url;
+        setOutputUrl(url);
+        setOutputName(name);
+        setProgress(100);
+        setStatus("Export complete");
+      } catch (cause) {
+        const message =
+          cause instanceof Error
+            ? cause.message
+            : "Unknown export error";
+
+        setError(
+          /memory|allocation|out of memory/i.test(message)
+            ? "This video is too large for available browser memory. Try a shorter or lower-resolution clip."
+            : message
+        );
+
+        setStatus("Export failed");
+      } finally {
+        if (ffmpegRef.current) {
+          for (const name of [
+            inputName,
+            outputFileName,
+          ]) {
+            if (!name) continue;
+
+            try {
+              await ffmpegRef.current.deleteFile(name);
+            } catch {
+              // Temporary file may already be cleared.
+            }
+          }
+        }
+
+        setIsExporting(false);
+      }
+    },
+    [isExporting]
   );
 
-  function commit(nextTracks: TimelineTrack[]) {
-    onChange(nextTracks);
-  }
+  const downloadExport = useCallback(() => {
+    if (!outputUrl || !outputName) return;
 
-  function updateClip(clipId: string, changes: Partial<TimelineClip>) {
-    commit(
-      tracks.map((track) => ({
-        ...track,
-        clips: track.clips.map((clip) =>
-          clip.id === clipId ? { ...clip, ...changes } : clip
-        ),
-      }))
-    );
-  }
+    const link = document.createElement("a");
+    link.href = outputUrl;
+    link.download = outputName;
 
-  function deleteSelectedClip() {
-    if (!selectedClipId) return;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }, [outputName, outputUrl]);
 
-    commit(
-      tracks.map((track) => ({
-        ...track,
-        clips: track.clips.filter((clip) => clip.id !== selectedClipId),
-      }))
-    );
-
-    setSelectedClipId(null);
-  }
-
-  function duplicateSelectedClip() {
-    if (!selectedClip) return;
-
-    const duplicate: TimelineClip = {
-      ...selectedClip,
-      id: createId(),
-      name: `${selectedClip.name} copy`,
-      start: selectedClip.start + selectedClip.duration,
-    };
-
-    commit(
-      tracks.map((track) => ({
-        ...track,
-        clips: track.clips.some((clip) => clip.id === selectedClip.id)
-          ? [...track.clips, duplicate].sort((a, b) => a.start - b.start)
-          : track.clips,
-      }))
-    );
-
-    setSelectedClipId(duplicate.id);
-  }
-
-  function splitSelectedClip() {
-    if (!selectedClip) return;
-
-    const splitPosition = currentTime - selectedClip.start;
-
-    if (
-      splitPosition <= MIN_CLIP_DURATION ||
-      splitPosition >= selectedClip.duration - MIN_CLIP_DURATION
-    ) {
-      return;
+  const clearExport = useCallback(() => {
+    if (outputUrlRef.current) {
+      URL.revokeObjectURL(outputUrlRef.current);
     }
 
-    const firstDuration = splitPosition;
-    const secondDuration = selectedClip.duration - splitPosition;
+    outputUrlRef.current = null;
 
-    const firstClip: TimelineClip = {
-      ...selectedClip,
-      duration: firstDuration,
-    };
+    setOutputUrl("");
+    setOutputName("");
+    setProgress(0);
+    setStatus("");
+    setError("");
+  }, []);
 
-    const secondClip: TimelineClip = {
-      ...selectedClip,
-      id: createId(),
-      name: `${selectedClip.name} part 2`,
-      start: currentTime,
-      duration: secondDuration,
-      sourceStart: selectedClip.sourceStart + firstDuration,
-    };
-
-    commit(
-      tracks.map((track) => ({
-        ...track,
-        clips: track.clips.flatMap((clip) =>
-          clip.id === selectedClip.id
-            ? [firstClip, secondClip]
-            : [clip]
-        ),
-      }))
-    );
-
-    setSelectedClipId(secondClip.id);
-  }
-
-  function addTrack(type: TimelineTrack["type"]) {
-    const labels: Record<TimelineTrack["type"], string> = {
-      video: "Video",
-      audio: "Audio",
-      overlay: "Overlay",
-      text: "Text",
-    };
-
-    const count = tracks.filter((track) => track.type === type).length;
-
-    commit([
-      ...tracks,
-      {
-        id: createId(),
-        name: `${labels[type]} ${count + 1}`,
-        type,
-        clips: [],
-      },
-    ]);
-  }
-
-  function moveClip(
-    clipId: string,
-    destinationTrackId: string,
-    destinationTime: number
-  ) {
-    let movedClip: TimelineClip | undefined;
-
-    const withoutClip = tracks.map((track) => ({
-      ...track,
-      clips: track.clips.filter((clip) => {
-        if (clip.id === clipId) {
-          movedClip = clip;
-          return false;
-        }
-        return true;
-      }),
-    }));
-
-    if (!movedClip) return;
-
-    const destinationExists = withoutClip.some(
-      (track) => track.id === destinationTrackId
-    );
-
-    if (!destinationExists) return;
-
-    const nextTracks = withoutClip.map((track) =>
-      track.id === destinationTrackId
-        ? {
-            ...track,
-            clips: [
-              ...track.clips,
-              {
-                ...movedClip!,
-                start: Math.max(0, destinationTime),
-              },
-            ].sort((a, b) => a.start - b.start),
-          }
-        : track
-    );
-
-    commit(nextTracks);
-    setSelectedClipId(clipId);
-  }
-
-  function handleDrop(event: DragEvent<HTMLDivElement>, trackId: string) {
-    event.preventDefault();
-
-    const clipId = event.dataTransfer.getData("text/timeline-clip");
-    if (!clipId) return;
-
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const position = Math.max(
-      0,
-      (event.clientX - bounds.left) / pixelsPerSecond
-    );
-
-    moveClip(clipId, trackId, position);
-    setDraggingClip(null);
-  }
-
-  function changeClipStart(value: string) {
-    if (!selectedClip) return;
-    updateClip(selectedClip.id, {
-      start: Math.max(0, Number(value) || 0),
-    });
-  }
-
-  function changeClipDuration(value: string) {
-    if (!selectedClip) return;
-    updateClip(selectedClip.id, {
-      duration: Math.max(
-        MIN_CLIP_DURATION,
-        Number(value) || MIN_CLIP_DURATION
-      ),
-    });
-  }
-
-  return (
-    <section className="scanty-timeline">
-      <div className="scanty-timeline-header">
-        <div>
-          <span className="eyebrow">EDITING WORKSPACE</span>
-          <h2>Timeline</h2>
-        </div>
-
-        <div className="timeline-header-actions">
-          <button
-            type="button"
-            onClick={() => setZoom((value) => Math.max(0.5, value - 0.25))}
-            aria-label="Zoom out timeline"
-          >
-            −
-          </button>
-
-          <span>{Math.round(zoom * 100)}%</span>
-
-          <button
-            type="button"
-            onClick={() => setZoom((value) => Math.min(3, value + 0.25))}
-            aria-label="Zoom in timeline"
-          >
-            +
-          </button>
-        </div>
-      </div>
-
-      <div className="timeline-toolbar">
-        <button
-          type="button"
-          onClick={splitSelectedClip}
-          disabled={!selectedClip}
-        >
-          ✂ Split
-        </button>
-
-        <button
-          type="button"
-          onClick={duplicateSelectedClip}
-          disabled={!selectedClip}
-        >
-          ▣ Duplicate
-        </button>
-
-        <button
-          type="button"
-          onClick={deleteSelectedClip}
-          disabled={!selectedClip}
-        >
-          ⌫ Delete
-        </button>
-
-        <span className="timeline-toolbar-divider" />
-
-        <button type="button" onClick={() => addTrack("video")}>
-          + Video
-        </button>
-
-        <button type="button" onClick={() => addTrack("audio")}>
-          + Audio
-        </button>
-
-        <button type="button" onClick={() => addTrack("overlay")}>
-          + Overlay
-        </button>
-
-        <button type="button" onClick={() => addTrack("text")}>
-          + Text
-        </button>
-      </div>
-
-      <div className="timeline-scroll">
-        <div
-          className="timeline-content"
-          style={{
-            width: `${Math.max(
-              900,
-              timelineDuration * pixelsPerSecond + 180
-            )}px`,
-          }}
-        >
-          <div className="timeline-ruler-new">
-            {Array.from(
-              { length: Math.ceil(timelineDuration / 5) + 1 },
-              (_, index) => index * 5
-            ).map((time) => (
-              <button
-                key={time}
-                type="button"
-                style={{ left: `${time * pixelsPerSecond}px` }}
-                onClick={() => onSeek(time)}
-              >
-                {Math.floor(time / 60).toString().padStart(2, "0")}:
-                {Math.floor(time % 60).toString().padStart(2, "0")}
-              </button>
-            ))}
-          </div>
-
-          {tracks.map((track) => (
-            <div className="timeline-track-new" key={track.id}>
-              <div className="timeline-track-info">
-                <strong>{track.name}</strong>
-                <small>{track.type.toUpperCase()}</small>
-              </div>
-
-              <div
-                className={`timeline-track-lane ${
-                  draggingClip ? "drop-ready" : ""
-                }`}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => handleDrop(event, track.id)}
-              >
-                {track.clips.map((clip) => (
-                  <button
-                    type="button"
-                    key={clip.id}
-                    draggable
-                    onDragStart={(event) => {
-                      event.dataTransfer.setData(
-                        "text/timeline-clip",
-                        clip.id
-                      );
-                      setDraggingClip(clip.id);
-                    }}
-                    onDragEnd={() => setDraggingClip(null)}
-                    onClick={() => setSelectedClipId(clip.id)}
-                    className={`timeline-clip-new ${selectedClipId === clip.id ? "selected" : ""} ${clip.type}`}
-                    style={{
-                      left: `${clip.start * pixelsPerSecond}px`,
-                      width: `${Math.max(
-                        30,
-                        clip.duration * pixelsPerSecond
-                      )}px`,
-                      backgroundColor: clip.color,
-                    }}
-                    title={`${clip.name} · ${clip.duration.toFixed(2)} seconds`}
-                  >
-                    <span>{clip.name}</span>
-                    <small>{clip.duration.toFixed(1)}s</small>
-                  </button>
-                ))}
-
-                {track.clips.length === 0 && (
-                  <span className="timeline-track-empty">
-                    Drop clips here
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
-
-          <div
-            className="timeline-playhead"
-            style={{
-              left: `${currentTime * pixelsPerSecond + 150}px`,
-            }}
-          >
-            <span />
-          </div>
-        </div>
-      </div>
-
-      {selectedClip && (
-        <div className="timeline-selection">
-          <div>
-            <strong>{selectedClip.name}</strong>
-            <small>
-              {selectedClip.type} · {selectedClip.duration.toFixed(2)}s
-            </small>
-          </div>
-
-          <label>
-            Start
-            <input
-              type="number"
-              min="0"
-              step="0.1"
-              value={selectedClip.start}
-              onChange={(event) => changeClipStart(event.target.value)}
-            />
-          </label>
-
-          <label>
-            Duration
-            <input
-              type="number"
-              min={MIN_CLIP_DURATION}
-              step="0.1"
-              value={selectedClip.duration}
-              onChange={(event) => changeClipDuration(event.target.value)}
-            />
-          </label>
-        </div>
-      )}
-    </section>
-  );
+  return {
+    isExporting,
+    progress,
+    status,
+    error,
+    outputUrl,
+    outputName,
+    exportVideo,
+    downloadExport,
+    clearExport,
+  };
 }
