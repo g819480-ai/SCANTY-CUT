@@ -50,41 +50,30 @@ export default function ExportPanel({
       >
         <header className="sc-export-heading">
           <div>
-            <span className="eyebrow">
-              SCANTY CUT STUDIO
+            <span className="sc-export-eyebrow">
+              SCANTY CUT
             </span>
-
-            <h2 id="sc-export-title">
-              Export your video
-            </h2>
-
-            <p>
-              Your edits will be rendered into a
-              downloadable MP4.
-            </p>
+            <h2 id="sc-export-title">Export</h2>
+            <p>Render your edited video as an MP4 file.</p>
           </div>
 
           <button
             className="sc-export-close"
             onClick={onClose}
             disabled={isExporting}
-            aria-label="Close"
+            aria-label="Close export"
           >
             ×
           </button>
         </header>
 
         <div className="sc-export-file">
-          <span className="sc-export-mp4">MP4</span>
-
-          <div>
+          <div className="sc-export-file-icon">MP4</div>
+          <div className="sc-export-file-info">
             <strong title={fileName}>
               {fileName || "Untitled video"}
             </strong>
-
-            <small>
-              Local video · Browser processing
-            </small>
+            <span>Video export</span>
           </div>
         </div>
 
@@ -97,16 +86,13 @@ export default function ExportPanel({
 
         {(isExporting || outputUrl) && (
           <div className="sc-export-progress">
-            <div>
-              <strong>
-                {status || "Preparing export…"}
-              </strong>
-
+            <div className="sc-export-progress-label">
+              <strong>{status || "Preparing export..."}</strong>
               <span>{progress}%</span>
             </div>
 
             <div
-              className="sc-export-track"
+              className="sc-export-progress-track"
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={100}
@@ -117,21 +103,30 @@ export default function ExportPanel({
 
             {isExporting && (
               <small>
-                Keep this tab open while your video is rendering.
+                Keep this tab open while rendering.
               </small>
             )}
           </div>
         )}
 
-        <div className="sc-export-includes">
-          <span>✓ Visual adjustments included</span>
-          <span>✓ Playback speed and audio timing included</span>
-          <span>✓ MP4 · H.264 video · AAC audio</span>
+        <div className="sc-export-details">
+          <div>
+            <span>Format</span>
+            <strong>MP4</strong>
+          </div>
+          <div>
+            <span>Video codec</span>
+            <strong>H.264</strong>
+          </div>
+          <div>
+            <span>Audio codec</span>
+            <strong>AAC</strong>
+          </div>
         </div>
 
         <footer className="sc-export-actions">
           <button
-            className="button button-secondary"
+            className="sc-export-secondary"
             onClick={onClose}
             disabled={isExporting}
           >
@@ -140,28 +135,21 @@ export default function ExportPanel({
 
           {outputUrl ? (
             <button
-              className="button button-primary"
+              className="sc-export-primary"
               onClick={onDownload}
             >
-              Download MP4 ↓
+              Download video ↓
             </button>
           ) : (
             <button
-              className="button button-primary"
+              className="sc-export-primary"
               onClick={onExport}
               disabled={isExporting}
             >
-              {isExporting
-                ? "Exporting…"
-                : "Start MP4 export ↗"}
+              {isExporting ? "Exporting..." : "Start export"}
             </button>
           )}
         </footer>
-
-        <p className="sc-export-privacy">
-          Your source video is processed in this browser
-          and is not uploaded to an editing service.
-        </p>
       </section>
 
       <style jsx>{`
@@ -171,47 +159,53 @@ export default function ExportPanel({
           z-index: 1000;
           display: grid;
           place-items: center;
-          padding: 18px;
-          background: rgba(3, 5, 10, .78);
-          backdrop-filter: blur(9px);
+          padding: 16px;
+          background: rgba(20, 20, 25, .42);
+          backdrop-filter: blur(5px);
         }
 
         .sc-export-dialog {
-          width: min(100%, 480px);
-          padding: 25px;
-          border: 1px solid #3b354d;
-          border-radius: 16px;
-          background: #151822;
-          color: #f3f0fa;
-          box-shadow: 0 25px 90px #0009;
+          width: min(100%, 440px);
+          padding: 22px;
+          border: 1px solid #e9e9ed;
+          border-radius: 15px;
+          background: #fff;
+          color: #202027;
+          box-shadow: 0 18px 65px rgba(0,0,0,.16);
         }
 
         .sc-export-heading {
           display: flex;
           justify-content: space-between;
-          gap: 16px;
+          gap: 14px;
+        }
+
+        .sc-export-eyebrow {
+          color: #777780;
+          font-size: 10px;
+          font-weight: 750;
+          letter-spacing: 1px;
         }
 
         .sc-export-heading h2 {
-          margin: 7px 0;
-          font: 700 22px Manrope, Arial, sans-serif;
+          margin: 7px 0 5px;
+          font-size: 22px;
+          font-weight: 750;
         }
 
-        .sc-export-heading p,
-        .sc-export-privacy {
+        .sc-export-heading p {
           margin: 0;
-          color: #9aa2b4;
+          color: #85858e;
           font-size: 12px;
-          line-height: 1.6;
         }
 
         .sc-export-close {
           width: 32px;
           height: 32px;
-          border: 1px solid #393448;
-          border-radius: 8px;
-          background: #211e2b;
-          color: #ddd;
+          border: 0;
+          border-radius: 50%;
+          background: #f3f3f5;
+          color: #44444c;
           font-size: 22px;
         }
 
@@ -221,46 +215,45 @@ export default function ExportPanel({
           gap: 12px;
           margin: 22px 0;
           padding: 13px;
-          border: 1px solid #343244;
+          border: 1px solid #ececf0;
           border-radius: 10px;
-          background: #1b1e2a;
+          background: #fafafd;
         }
 
-        .sc-export-mp4 {
+        .sc-export-file-icon {
           padding: 10px;
           border-radius: 7px;
-          background: #382a50;
-          color: #d8c4ff;
+          background: #eeecff;
+          color: #675cff;
           font-size: 11px;
           font-weight: 800;
         }
 
-        .sc-export-file div {
+        .sc-export-file-info {
           display: flex;
           min-width: 0;
           flex-direction: column;
           gap: 5px;
         }
 
-        .sc-export-file strong {
+        .sc-export-file-info strong {
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
           font-size: 12px;
         }
 
-        .sc-export-file small,
-        .sc-export-progress small {
-          color: #929bad;
+        .sc-export-file-info span {
+          color: #898992;
           font-size: 10px;
         }
 
         .sc-export-error {
           padding: 12px;
-          border: 1px solid #713d48;
+          border: 1px solid #f0c9ce;
           border-radius: 8px;
-          background: #351e27;
-          color: #ffdce1;
+          background: #fff4f5;
+          color: #a42d3d;
         }
 
         .sc-export-error p {
@@ -273,7 +266,7 @@ export default function ExportPanel({
           margin: 18px 0;
         }
 
-        .sc-export-progress > div:first-child {
+        .sc-export-progress-label {
           display: flex;
           justify-content: space-between;
           gap: 12px;
@@ -281,73 +274,101 @@ export default function ExportPanel({
           font-size: 11px;
         }
 
-        .sc-export-progress > div:first-child span {
-          color: #d0b8ff;
+        .sc-export-progress-label span {
+          color: #675cff;
           font-variant-numeric: tabular-nums;
         }
 
-        .sc-export-track {
+        .sc-export-progress-track {
           height: 7px;
           overflow: hidden;
           border-radius: 20px;
-          background: #303243;
+          background: #eeeeF2;
         }
 
-        .sc-export-track span {
+        .sc-export-progress-track span {
           display: block;
           height: 100%;
           border-radius: 20px;
-          background: linear-gradient(
-            90deg,
-            #8c69c7,
-            #d3b8ff
-          );
+          background: #675cff;
           transition: width .2s;
         }
 
         .sc-export-progress small {
           display: block;
           margin-top: 9px;
+          color: #85858e;
+          font-size: 10px;
         }
 
-        .sc-export-includes {
+        .sc-export-details {
           display: grid;
-          gap: 10px;
-          margin: 20px 0;
-          padding: 15px;
-          border: 1px solid #303344;
-          border-radius: 9px;
-          color: #c5c9d5;
-          font-size: 11px;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 8px;
+          margin: 18px 0;
+        }
+
+        .sc-export-details div {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          padding: 11px 8px;
+          border: 1px solid #ededf0;
+          border-radius: 8px;
+          background: #fafafd;
+        }
+
+        .sc-export-details span {
+          color: #898992;
+          font-size: 10px;
+        }
+
+        .sc-export-details strong {
+          font-size: 12px;
         }
 
         .sc-export-actions {
           display: flex;
           justify-content: flex-end;
           gap: 9px;
-          margin-top: 21px;
+          margin-top: 20px;
         }
 
-        .sc-export-privacy {
-          margin-top: 14px;
-          text-align: center;
-          font-size: 10px;
+        .sc-export-actions button {
+          min-height: 38px;
+          padding: 0 16px;
+          border-radius: 7px;
+          font-size: 12px;
+          font-weight: 700;
+        }
+
+        .sc-export-secondary {
+          border: 1px solid #e5e5e9;
+          background: #fff;
+          color: #45454d;
+        }
+
+        .sc-export-primary {
+          border: 1px solid #675cff;
+          background: #675cff;
+          color: #fff;
+        }
+
+        .sc-export-actions button:disabled {
+          opacity: .5;
+          cursor: not-allowed;
         }
 
         @media (max-width: 480px) {
           .sc-export-dialog {
-            padding: 19px;
-          }
-
-          .sc-export-heading h2 {
-            font-size: 19px;
+            padding: 18px;
           }
 
           .sc-export-actions {
             flex-direction: column-reverse;
           }
 
-          .sc-export-actions :global(button) {
+          .sc-export-actions button {
             width: 100%;
           }
         }
