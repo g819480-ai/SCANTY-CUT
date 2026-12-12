@@ -4,6 +4,7 @@
 import {
   type ChangeEvent,
   type CSSProperties,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -11,7 +12,15 @@ import {
 } from "react";
 
 import ExportPanel from "@/components/ExportPanel";
+import HomeScreen from "@/components/HomeScreen";
 import { useVideoExport } from "@/hooks/useVideoExport";
+import {
+  clearProjects,
+  deleteProject,
+  listProjects,
+  saveProject,
+  type StoredProject,
+} from "@/lib/projectStore";
 import {
   effectCategories,
   effectLibrary,
@@ -153,9 +162,17 @@ function makeId() {
 }
 
 export default function Home() {
+  const [view, setView] = useState<"home" | "editor">("home");
+  const [projects, setProjects] = useState<StoredProject[]>([]);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [theme, setTheme] = useState<"light" | "system">("light");
+  const [exportPreference, setExportPreference] = useState<"mp4" | "webm">("mp4");
+  const projectsRef = useRef<StoredProject[]>([]);
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState("");
   const [fileName, setFileName] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imageUrl, setImageUrl] = useState("");
 
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState("");
@@ -205,6 +222,78 @@ export default function Home() {
   const overlayInputRef = useRef<HTMLInputElement>(null);
 
   const exportState = useVideoExport();
+
+  useEffect(() => {
+    void listProjects().then((items) => { projectsRef.current = items; setProjects(items); }).catch(() => setProjects([]));
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.scTheme = theme;
+  }, [theme]);
+
+  const persistCurrentProject = useCallback(async () => {
+    const media = videoFile ?? imageFile;
+    if (!projectId || !media) return;
+    const existing = projectsRef.current.find((project) => project.id === projectId);
+    await saveProject({
+      id: projectId,
+      name: fileName || existing?.name || "Untitled project",
+      createdAt: existing?.createdAt ?? Date.now(),
+      updatedAt: Date.now(),
+      mediaType: videoFile ? "video" : "image",
+      mediaBlob: media,
+      audioBlob: audioFile ?? undefined,
+      state: { tracks, effects, speed, ratio, fit, duration, currentTime, textLayers, captionLayers, stickers, overlayVisible, overlayOpacity, textColor, textSize },
+    });
+    const items = await listProjects();
+    projectsRef.current = items;
+    setProjects(items);
+  }, [audioFile, captionLayers, currentTime, duration, effects, fileName, fit, imageFile, overlayOpacity, overlayVisible, projectId, ratio, speed, stickers, textColor, textLayers, textSize, tracks, videoFile]);
+
+  useEffect(() => {
+    if (view !== "editor" || !projectId || (!videoFile && !imageFile)) return;
+    const timer = window.setTimeout(() => void persistCurrentProject(), 700);
+    return () => window.clearTimeout(timer);
+  }, [view, projectId, videoFile, imageFile, tracks, effects, speed, ratio, fit, currentTime, textLayers, captionLayers, stickers, overlayVisible, overlayOpacity, persistCurrentProject]);
+
+  async function beginProject(file: File) {
+    const id = crypto.randomUUID();
+    setProjectId(id);
+    setView("editor");
+    if (file.type.startsWith("image/")) {
+      setImageFile(file);
+      setImageUrl(URL.createObjectURL(file));
+      setVideoFile(null);
+      setVideoUrl("");
+      setFileName(file.name);
+      setTracks(initialTracks);
+      return;
+    }
+    const event = { target: { files: [file], value: "" } } as unknown as ChangeEvent<HTMLInputElement>;
+    importVideo(event);
+    setProjectId(id);
+    setView("editor");
+  }
+
+  async function openProject(project: StoredProject) {
+    const file = new File([project.mediaBlob], project.name, { type: project.mediaBlob.type });
+    setProjectId(project.id);
+    setFileName(project.name);
+    setView("editor");
+    if (project.mediaType === "image") {
+      setImageFile(file); setImageUrl(URL.createObjectURL(file)); setVideoFile(null); setVideoUrl("");
+    } else {
+      setVideoFile(file); setVideoUrl(URL.createObjectURL(file)); setImageFile(null); setImageUrl("");
+    }
+    const state = project.state as Partial<{ tracks: TimelineTrack[]; effects: Effects; speed: number; ratio: string; fit: "contain" | "cover"; duration: number; currentTime: number; textLayers: TextLayer[]; captionLayers: TextLayer[]; stickers: StickerLayer[]; overlayVisible: boolean; overlayOpacity: number; textColor: string; textSize: number }>;
+    if (state.tracks) setTracks(state.tracks); if (state.effects) setEffects(state.effects); if (state.speed) setSpeed(state.speed); if (state.ratio) setRatio(state.ratio); if (state.fit) setFit(state.fit); if (state.duration) setDuration(state.duration); if (state.currentTime) setCurrentTime(state.currentTime); if (state.textLayers) setTextLayers(state.textLayers); if (state.captionLayers) setCaptionLayers(state.captionLayers); if (state.stickers) setStickers(state.stickers); if (state.overlayVisible !== undefined) setOverlayVisible(state.overlayVisible); if (state.overlayOpacity !== undefined) setOverlayOpacity(state.overlayOpacity); if (state.textColor) setTextColor(state.textColor); if (state.textSize) setTextSize(state.textSize);
+    if (project.audioBlob) { setAudioFile(new File([project.audioBlob], "project-audio", { type: project.audioBlob.type })); setAudioUrl(URL.createObjectURL(project.audioBlob)); }
+  }
+
+  async function leaveEditor() { await persistCurrentProject(); setView("home"); setProjects(await listProjects()); }
+  async function renameProject(project: StoredProject) { const name = window.prompt("Project name", project.name)?.trim(); if (!name || name === project.name) return; await saveProject({ ...project, name, updatedAt: Date.now() }); setProjects(await listProjects()); }
+  async function removeProject(project: StoredProject) { if (!window.confirm(`Delete “${project.name}”? This cannot be undone.`)) return; await deleteProject(project.id); setProjects(await listProjects()); }
+  async function clearAllProjects() { if (!window.confirm("Clear all saved SCANTY CUT projects from this device?")) return; await clearProjects(); projectsRef.current = []; setProjects([]); }
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -880,12 +969,29 @@ export default function Home() {
 
   const selectedTool = tools.find((tool) => tool.id === activeTool);
 
+  if (view === "home") {
+    return (
+      <HomeScreen
+        projects={projects}
+        theme={theme}
+        exportPreference={exportPreference}
+        onThemeChange={setTheme}
+        onExportPreferenceChange={setExportPreference}
+        onNewProject={(file) => void beginProject(file)}
+        onOpenProject={(project) => void openProject(project)}
+        onRenameProject={(project) => void renameProject(project)}
+        onDeleteProject={(project) => void removeProject(project)}
+        onClearProjects={() => void clearAllProjects()}
+      />
+    );
+  }
+
   return (
     <main className="sc-editor">
       <header className="sc-topbar">
         <button
           className="sc-back-button"
-          onClick={() => setPanelOpen(false)}
+          onClick={() => void leaveEditor()}
           aria-label="Back"
         >
           ‹
@@ -952,7 +1058,7 @@ export default function Home() {
                   setDuration(value);
                   event.currentTarget.playbackRate = speed;
 
-                  if (Number.isFinite(value)) {
+                  if (Number.isFinite(value) && videoClips.length === 0) {
                     addVideoToTimeline(value);
                   }
                 }}
@@ -1050,6 +1156,10 @@ export default function Home() {
                   {layer.emoji}
                 </div>
               ))}
+            </div>
+          ) : imageUrl ? (
+            <div className="sc-video-canvas sc-image-canvas">
+              <img src={imageUrl} alt={fileName || "Imported image"} />
             </div>
           ) : (
             <button

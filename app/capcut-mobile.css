@@ -888,3 +888,78 @@ input:disabled {
   width: 100%;
   accent-color: var(--sc-accent);
 }
+
+.sc-home {
+  min-height: 100dvh;
+  padding: 24px max(18px, calc((100vw - 1120px) / 2));
+  padding-bottom: 96px;
+  overflow: auto;
+  background: linear-gradient(180deg, #fbfbff 0%, #fff 55%);
+  color: #19191f;
+}
+
+.sc-home-header,
+.sc-home-section-heading,
+.sc-home-section-heading > div,
+.sc-storage-meter > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sc-home-header { max-width: 1120px; margin: 0 auto 32px; }
+.sc-home-kicker, .sc-home-eyebrow { color: #777782; font-size: 10px; font-weight: 750; letter-spacing: .13em; }
+.sc-home-header h1 { margin: 5px 0 0; font-size: 25px; letter-spacing: -.04em; }
+.sc-home-avatar { width: 38px; height: 38px; border: 1px solid #e6e5ee; border-radius: 50%; background: #fff; color: #575761; }
+.sc-home-hero { max-width: 1120px; margin: 0 auto 34px; padding: clamp(24px, 5vw, 54px); display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; border: 1px solid #e9e7ff; border-radius: 22px; background: radial-gradient(circle at 100% 0, #dedbff, transparent 45%), #f5f4ff; box-shadow: 0 12px 35px #4f42d20d; }
+.sc-home-hero h2 { max-width: 540px; margin: 9px 0 10px; font-size: clamp(27px, 5vw, 49px); line-height: 1.02; letter-spacing: -.055em; }
+.sc-home-hero p { max-width: 520px; margin: 0; color: #747482; line-height: 1.55; }
+.sc-new-project { flex: 0 0 auto; min-height: 48px; padding: 0 19px; border: 0; border-radius: 9px; background: #675cff; color: white; font-weight: 750; box-shadow: 0 7px 16px #675cff35; }
+.sc-new-project span { margin-right: 5px; font-size: 20px; vertical-align: -1px; }
+.sc-home-section { max-width: 1120px; margin: 0 auto; }
+.sc-home-section-heading { margin-bottom: 14px; }
+.sc-home-section-heading h3 { margin: 5px 0 0; font-size: 22px; letter-spacing: -.035em; }
+.sc-home-section-heading button { border: 0; background: transparent; color: #675cff; font-size: 12px; font-weight: 700; }
+.sc-project-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.sc-project-card { min-width: 0; padding: 8px; border: 1px solid #e9e9ee; border-radius: 12px; background: #fff; box-shadow: 0 5px 18px #17172708; }
+.sc-project-open { width: 100%; padding: 0; border: 0; background: transparent; color: #292930; text-align: left; }
+.sc-project-thumb { position: relative; height: 150px; overflow: hidden; border-radius: 8px; background: #eeeef2; }
+.sc-project-thumb img, .sc-project-thumb video { width: 100%; height: 100%; display: block; object-fit: cover; }
+.sc-project-thumb span { position: absolute; left: 7px; bottom: 7px; padding: 4px 6px; border-radius: 4px; background: #0008; color: #fff; font-size: 8px; font-weight: 800; letter-spacing: .1em; }
+.sc-project-card strong, .sc-project-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-project-card strong { margin: 10px 4px 3px; font-size: 12px; }
+.sc-project-card small { margin: 0 4px 9px; color: #92929b; font-size: 10px; }
+.sc-project-actions { display: flex; gap: 6px; padding: 0 4px 2px; }
+.sc-project-actions button { border: 0; background: transparent; color: #675cff; font-size: 10px; font-weight: 650; }
+.sc-project-actions button:last-child { color: #a15666; }
+.sc-empty-projects { min-height: 155px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; border: 1px dashed #dcdbe6; border-radius: 12px; color: #858590; text-align: center; }
+.sc-empty-projects strong { color: #34343d; font-size: 14px; }
+.sc-empty-projects span { font-size: 11px; }
+.sc-settings-card { max-width: 650px; margin: 0 auto; padding: 25px; border: 1px solid #e8e7ed; border-radius: 16px; background: #fff; box-shadow: 0 8px 25px #17172708; }
+.sc-settings-card h2 { margin: 8px 0 26px; font-size: 30px; letter-spacing: -.05em; }
+.sc-settings-card > label { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid #f0eff3; font-size: 12px; font-weight: 650; }
+.sc-settings-card select { min-width: 170px; padding: 8px 10px; border: 1px solid #dedee6; border-radius: 6px; background: #fff; color: #363640; }
+.sc-storage-meter { margin: 22px 0; padding: 15px; border-radius: 9px; background: #f7f7fa; font-size: 11px; }
+.sc-storage-meter span { color: #675cff; font-weight: 700; }
+.sc-storage-meter small { display: block; margin-top: 8px; color: #888892; }
+.sc-storage-bar { height: 5px; margin-top: 10px; overflow: hidden; border-radius: 3px; background: #e3e2eb; }
+.sc-storage-bar span { display: block; height: 100%; border-radius: inherit; background: #675cff; }
+.sc-danger-button { min-height: 38px; padding: 0 13px; border: 1px solid #e4cfd4; border-radius: 7px; background: #fff8f9; color: #a15666; font-size: 11px; font-weight: 700; }
+.sc-home-nav { position: fixed; right: 50%; bottom: 16px; z-index: 20; display: flex; transform: translateX(50%); gap: 4px; padding: 5px; border: 1px solid #e6e5ec; border-radius: 13px; background: #fffffff2; box-shadow: 0 9px 28px #1717271a; backdrop-filter: blur(12px); }
+.sc-home-nav button { min-width: 90px; min-height: 42px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 9px; background: transparent; color: #858590; font-size: 10px; }
+.sc-home-nav button span { font-size: 16px; line-height: 1; }
+.sc-home-nav button.active { background: #f0efff; color: #675cff; font-weight: 750; }
+.sc-image-canvas img { width: 100%; height: 100%; display: block; object-fit: contain; }
+
+@media (max-width: 700px) {
+  .sc-home { padding: 16px 14px 96px; }
+  .sc-home-header { margin-bottom: 22px; }
+  .sc-home-hero { flex-direction: column; align-items: stretch; margin-bottom: 28px; padding: 24px 20px; border-radius: 17px; }
+  .sc-home-hero h2 { font-size: 31px; }
+  .sc-new-project { width: 100%; }
+  .sc-project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .sc-project-thumb { height: 122px; }
+  .sc-home-nav { left: 12px; right: 12px; transform: none; justify-content: space-around; }
+  .sc-home-nav button { flex: 1; min-width: 0; }
+  .sc-settings-card { padding: 20px 16px; }
+}
