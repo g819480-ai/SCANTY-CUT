@@ -107,21 +107,16 @@ const aspectRatios = [
   { label: "16:9", value: "16 / 9" },
 ];
 
+// Only tools with working controls are shown.
+// Additional tools will be added when their editing engines are connected.
 const tools: {
   id: EditorTab;
   icon: string;
   label: string;
 }[] = [
   { id: "media", icon: "▧", label: "Media" },
-  { id: "audio", icon: "♫", label: "Audio" },
-  { id: "text", icon: "T", label: "Text" },
-  { id: "stickers", icon: "✿", label: "Stickers" },
   { id: "effects", icon: "✧", label: "Effects" },
-  { id: "overlay", icon: "▣", label: "Overlay" },
-  { id: "captions", icon: "CC", label: "Captions" },
-  { id: "filters", icon: "◒", label: "Filters" },
   { id: "adjust", icon: "◐", label: "Adjust" },
-  { id: "portrait", icon: "◉", label: "Portrait" },
   { id: "speed", icon: "◷", label: "Speed" },
   { id: "format", icon: "▤", label: "Format" },
 ];
@@ -268,12 +263,6 @@ export default function Home() {
       objectFit: fitMode,
     } as React.CSSProperties;
   }, [effects, portrait, fitMode]);
-
-  const visibleControls = effectControls.filter((control) =>
-    activeTab === "effects"
-      ? control.group === "effects"
-      : control.group === "adjust"
-  );
 
   function openTool(tab: EditorTab) {
     if (tab === "media") {
@@ -441,23 +430,45 @@ export default function Home() {
   function startExport() {
     if (!videoFile) return;
 
+    // Pass the actual video clips to the export engine.
+    // Split, duplicate and delete are now represented by
+    // the clip data stored in the timeline.
+    const timelineClips = tracks
+      .flatMap((track) => track.clips)
+      .filter((clip) => clip.type === "video")
+      .map((clip) => ({
+        id: clip.id,
+        name: clip.name,
+        type: "video" as const,
+        start: clip.start,
+        duration: clip.duration,
+        sourceStart: clip.sourceStart,
+        color: clip.color,
+      }));
+
+    if (timelineClips.length === 0) {
+      alert("Add a video clip to the timeline before exporting.");
+      return;
+    }
+
     void exportState.exportVideo(
       videoFile,
       effects,
       speed,
-      portrait
+      portrait,
+      timelineClips
     );
   }
 
   function panelTitle() {
     const titles: Record<EditorTab, string> = {
       media: "Media",
-      audio: "Audio Studio",
-      text: "Text Studio",
+      audio: "Audio",
+      text: "Text",
       effects: "Effects",
       adjust: "Adjustments",
       speed: "Speed",
-      portrait: "Portrait Studio",
+      portrait: "Portrait",
       stickers: "Stickers",
       overlay: "Overlay",
       captions: "Captions",
@@ -467,6 +478,12 @@ export default function Home() {
 
     return titles[activeTab];
   }
+
+  const visibleControls = effectControls.filter((control) =>
+    activeTab === "effects"
+      ? control.group === "effects"
+      : control.group === "adjust"
+  );
 
   return (
     <main className="app-shell">
@@ -792,147 +809,8 @@ export default function Home() {
             <span className="properties-menu">···</span>
           </div>
 
-          {activeTab === "portrait" ? (
-            <div className="portrait-panel">
-              <div className="portrait-intro">
-                <span className="portrait-icon">◉</span>
-                <div>
-                  <strong>Portrait workspace</strong>
-                  <small>
-                    Format, framing and portrait finishing
-                  </small>
-                </div>
-              </div>
-
-              <div className="portrait-group">
-                <strong>Canvas ratio</strong>
-                <div className="portrait-ratios">
-                  {aspectRatios.map((ratio) => (
-                    <button
-                      key={ratio.value}
-                      type="button"
-                      className={
-                        aspectRatio === ratio.value
-                          ? "selected"
-                          : ""
-                      }
-                      onClick={() =>
-                        setAspectRatio(ratio.value)
-                      }
-                    >
-                      {ratio.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="portrait-group">
-                <strong>Video framing</strong>
-                <div className="properties-tabs">
-                  <button
-                    className={
-                      fitMode === "contain" ? "active" : ""
-                    }
-                    onClick={() => setFitMode("contain")}
-                  >
-                    Fit
-                  </button>
-                  <button
-                    className={
-                      fitMode === "cover" ? "active" : ""
-                    }
-                    onClick={() => setFitMode("cover")}
-                  >
-                    Fill
-                  </button>
-                </div>
-              </div>
-
-              <div className="portrait-group">
-                <strong>Portrait finishing</strong>
-                <small>
-                  These adjustments currently affect the whole
-                  video frame, not individual facial features.
-                </small>
-
-                {(
-                  [
-                    {
-                      key: "brightness",
-                      label: "Portrait brightness",
-                      min: -50,
-                      max: 50,
-                      unit: "",
-                    },
-                    {
-                      key: "warmth",
-                      label: "Warmth",
-                      min: -100,
-                      max: 100,
-                      unit: "",
-                    },
-                    {
-                      key: "softness",
-                      label: "Soft focus",
-                      min: 0,
-                      max: 20,
-                      unit: "",
-                    },
-                    {
-                      key: "saturation",
-                      label: "Color",
-                      min: 0,
-                      max: 200,
-                      unit: "%",
-                    },
-                  ] as const
-                ).map((control) => (
-                  <div className="control" key={control.key}>
-                    <div className="control-label">
-                      <label>{control.label}</label>
-                      <output>
-                        {portrait[control.key]}
-                        {control.unit}
-                      </output>
-                    </div>
-
-                    <input
-                      type="range"
-                      min={control.min}
-                      max={control.max}
-                      value={portrait[control.key]}
-                      disabled={!videoUrl}
-                      onChange={(event) =>
-                        updatePortrait(
-                          control.key,
-                          Number(event.target.value)
-                        )
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <div className="portrait-notice">
-                <strong>Advanced portrait tools</strong>
-                <p>
-                  Face-aware skin retouching, eye enhancement,
-                  subject separation and background replacement
-                  require dedicated face detection and
-                  segmentation processing. They are not
-                  simulated by these controls.
-                </p>
-              </div>
-
-              <button
-                className="reset-all-button"
-                onClick={resetPortrait}
-              >
-                Reset portrait settings
-              </button>
-            </div>
-          ) : activeTab === "effects" ||
-            activeTab === "adjust" ? (
+          {activeTab === "effects" ||
+          activeTab === "adjust" ? (
             <>
               <div className="properties-tabs">
                 <button
@@ -1072,16 +950,20 @@ export default function Home() {
               </div>
 
               <div className="portrait-group">
-                <strong>Fit or Fill</strong>
+                <strong>Video framing</strong>
                 <div className="properties-tabs">
                   <button
-                    className={fitMode === "contain" ? "active" : ""}
+                    className={
+                      fitMode === "contain" ? "active" : ""
+                    }
                     onClick={() => setFitMode("contain")}
                   >
                     Fit
                   </button>
                   <button
-                    className={fitMode === "cover" ? "active" : ""}
+                    className={
+                      fitMode === "cover" ? "active" : ""
+                    }
                     onClick={() => setFitMode("cover")}
                   >
                     Fill
@@ -1089,19 +971,7 @@ export default function Home() {
                 </div>
               </div>
             </div>
-          ) : (
-            <div className="effect-tip">
-              <span>✦</span>
-              <p>
-                <strong>{panelTitle()}</strong>
-                <br />
-                This tool is included in the editor navigation,
-                but its editing engine has not been implemented
-                yet. We will connect its real functionality
-                before presenting it as a working feature.
-              </p>
-            </div>
-          )}
+          ) : null}
 
           <div className="effect-tip">
             <span>✦</span>
