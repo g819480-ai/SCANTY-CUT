@@ -415,16 +415,15 @@ export default function Home() {
   }
 
   function startExport() {
-    if (!videoFile) return;
+  if (!videoFile) return;
 
-    // Existing exporter currently handles the source video,
-    // effects and speed. Portrait framing is not yet exported.
-    void exportState.exportVideo(
-      videoFile,
-      effects,
-      speed
-    );
-  }
+  void exportState.exportVideo(
+    videoFile,
+    effects,
+    speed,
+    portrait
+  );
+}
 
   return (
     <main className="app-shell">
