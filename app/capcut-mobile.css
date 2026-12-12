@@ -963,3 +963,122 @@ input:disabled {
   .sc-home-nav button { flex: 1; min-width: 0; }
   .sc-settings-card { padding: 20px 16px; }
 }
+
+/* Home screen: mobile-first SCANTY CUT adaptation of the CapCut utility home */
+.sc-home {
+  min-height: 100dvh;
+  padding: 0 16px 92px;
+  overflow-y: auto;
+  background: #fff;
+  color: #15161a;
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.sc-home-header {
+  max-width: 1120px;
+  height: 58px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sc-home-brand,
+.sc-home-header-actions button,
+.sc-project-manage,
+.sc-page-back {
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.sc-home-brand { display: flex; align-items: center; gap: 8px; padding: 0; font-size: 17px; }
+.sc-brand-mark { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 8px; background: #14161a; color: #fff; transform: rotate(-3deg); }
+.sc-brand-mark .sc-icon { transform: rotate(3deg); }
+.sc-home-brand strong { letter-spacing: -.045em; font-weight: 800; }
+.sc-brand-caret { margin-left: -3px; color: #7d8088; font-size: 16px; }
+.sc-home-header-actions { display: flex; align-items: center; gap: 8px; }
+.sc-home-header-actions button { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; }
+.sc-home-header-actions button:hover { background: #f4f5f6; }
+
+.sc-create-grid { max-width: 1120px; margin: 6px auto 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sc-create-tile { min-height: 148px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 11px; border: 0; border-radius: 16px; background: linear-gradient(135deg, #a1e9f6 0%, #6fd6ec 100%); color: #101519; box-shadow: inset 0 1px #ffffff65; transition: transform .15s ease, filter .15s ease; }
+.sc-create-tile:hover { filter: brightness(.98); transform: translateY(-1px); }
+.sc-create-tile strong { font-size: 17px; font-weight: 750; }
+.sc-create-icon { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 8px; background: #11181c; color: #fff; }
+
+.sc-quick-actions { max-width: 1120px; margin: 0 auto 28px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+.sc-quick-actions button { min-height: 91px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 13px; background: #f6f6f7; color: #272a2e; }
+.sc-quick-actions button:hover { background: #eefbfd; }
+.sc-quick-actions span { font-size: 11px; font-weight: 650; white-space: nowrap; }
+
+.sc-projects-section { max-width: 1120px; margin: 0 auto; }
+.sc-projects-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; }
+.sc-projects-heading h2 { margin: 0; font-size: 22px; letter-spacing: -.04em; }
+.sc-project-manage { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px; }
+.sc-project-manage:hover { background: #f4f5f6; }
+.sc-project-search { height: 40px; display: flex; align-items: center; gap: 8px; margin: -4px 0 15px; padding: 0 12px; border: 1px solid #e4e6e8; border-radius: 10px; color: #8b9097; }
+.sc-project-search input { min-width: 0; flex: 1; border: 0; outline: 0; color: #17181b; background: transparent; font-size: 13px; }
+.sc-empty-projects { min-height: 290px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #22252a; text-align: center; }
+.sc-empty-projects .sc-icon { margin-bottom: 14px; stroke-width: 1.5; }
+.sc-empty-projects p { margin: 0; color: #858990; font-size: 16px; line-height: 1.5; }
+.sc-empty-projects p span { font-size: 14px; }
+.sc-project-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.sc-project-card { min-width: 0; overflow: hidden; border: 1px solid #ececee; border-radius: 12px; background: #fff; }
+.sc-project-open { width: 100%; padding: 0; border: 0; background: transparent; color: #202226; text-align: left; }
+.sc-project-thumb { position: relative; aspect-ratio: 16 / 10; overflow: hidden; background: #eef0f1; }
+.sc-project-thumb img, .sc-project-thumb video { width: 100%; height: 100%; display: block; object-fit: cover; }
+.sc-project-type { position: absolute; right: 7px; bottom: 7px; padding: 3px 5px; border-radius: 4px; background: #0009; color: #fff; font-size: 8px; font-weight: 800; letter-spacing: .08em; }
+.sc-project-card strong, .sc-project-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-project-card strong { margin: 10px 10px 3px; font-size: 12px; }
+.sc-project-card small { margin: 0 10px 10px; color: #92969d; font-size: 10px; }
+.sc-project-actions { display: flex; gap: 11px; padding: 0 10px 10px; }
+.sc-project-actions button { border: 0; padding: 0; background: transparent; color: #159db8; font-size: 10px; font-weight: 700; }
+.sc-project-actions button:last-child { color: #a05d67; }
+
+.sc-home-nav { position: fixed; right: 0; bottom: 0; left: 0; z-index: 20; height: 73px; display: flex; align-items: center; justify-content: center; gap: 28px; padding: 6px 18px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid #ececee; background: #fffffff5; backdrop-filter: blur(14px); }
+.sc-home-nav button { min-width: 62px; height: 55px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 11px; background: transparent; color: #8b8f95; font-size: 10px; font-weight: 600; }
+.sc-home-nav button.active { color: #17191c; font-weight: 750; }
+.sc-home-nav button:hover { background: #f4f5f6; }
+.sc-nav-create { width: 49px !important; min-width: 49px !important; height: 43px !important; border-radius: 13px !important; background: #14161a !important; color: #fff !important; }
+.sc-nav-create:hover { background: #25282d !important; }
+
+.sc-settings-card { max-width: 660px; margin: 10px auto 0; padding: 6px 0 30px; }
+.sc-page-back { display: flex; align-items: center; gap: 6px; padding: 8px 0 25px; color: #5d6269; font-size: 13px; }
+.sc-page-back:first-letter { font-size: 25px; }
+.sc-settings-title { margin-bottom: 22px; }
+.sc-settings-title h1 { margin: 5px 0 0; font-size: 28px; letter-spacing: -.05em; }
+.sc-settings-card > label { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 0; border-top: 1px solid #ececee; font-size: 13px; font-weight: 650; }
+.sc-settings-card select { min-width: 170px; padding: 8px 10px; border: 1px solid #dfe1e4; border-radius: 7px; background: #fff; color: #30343a; }
+.sc-storage-meter { margin: 22px 0; padding: 15px; border-radius: 10px; background: #f6f7f8; font-size: 11px; }
+.sc-storage-meter > div:first-child { display: flex; align-items: center; justify-content: space-between; }
+.sc-storage-meter span { color: #159db8; font-weight: 700; }
+.sc-storage-meter small { display: block; margin-top: 8px; color: #888d94; }
+.sc-storage-bar { height: 5px; margin-top: 10px; overflow: hidden; border-radius: 3px; background: #e1e4e6; }
+.sc-storage-bar span { display: block; height: 100%; border-radius: inherit; background: #59cfe4; }
+.sc-danger-button { min-height: 38px; padding: 0 13px; border: 1px solid #e4cfd4; border-radius: 7px; background: #fff8f9; color: #a15666; font-size: 11px; font-weight: 700; }
+
+@media (min-width: 701px) {
+  .sc-home { padding-right: max(28px, calc((100vw - 1120px) / 2)); padding-left: max(28px, calc((100vw - 1120px) / 2)); }
+  .sc-home-nav { left: 50%; right: auto; width: 390px; border: 1px solid #e7e8ea; border-bottom: 0; border-radius: 16px 16px 0 0; transform: translateX(-50%); }
+}
+
+@media (max-width: 700px) {
+  .sc-home { padding-right: 14px; padding-left: 14px; }
+  .sc-home-header { height: 55px; }
+  .sc-home-brand { font-size: 16px; }
+  .sc-create-tile { min-height: 147px; }
+  .sc-quick-actions { gap: 7px; margin-bottom: 25px; }
+  .sc-quick-actions button { min-height: 86px; }
+  .sc-quick-actions span { font-size: 10px; }
+  .sc-project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .sc-home-nav { gap: 12px; justify-content: space-around; }
+}
+
+@media (max-width: 380px) {
+  .sc-create-grid { gap: 8px; }
+  .sc-create-tile { min-height: 128px; }
+  .sc-create-tile strong { font-size: 15px; }
+  .sc-quick-actions button { min-height: 78px; }
+  .sc-home-nav { gap: 4px; padding-right: 8px; padding-left: 8px; }
+}
