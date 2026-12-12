@@ -6,6 +6,7 @@ export type StoredProject = {
   mediaType: "video" | "image";
   mediaBlob: Blob;
   audioBlob?: Blob;
+  overlayBlob?: Blob;
   thumbnailBlob?: Blob;
   state: Record<string, unknown>;
 };

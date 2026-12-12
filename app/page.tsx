@@ -176,6 +176,10 @@ export default function Home() {
 
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState("");
+  const [audioVolume, setAudioVolume] = useState(1);
+  const [audioOffset, setAudioOffset] = useState(0);
+  const [audioFadeIn, setAudioFadeIn] = useState(0);
+  const [audioFadeOut, setAudioFadeOut] = useState(0);
 
   const [overlayFile, setOverlayFile] = useState<File | null>(null);
   const [overlayUrl, setOverlayUrl] = useState("");
@@ -243,12 +247,13 @@ export default function Home() {
       mediaType: videoFile ? "video" : "image",
       mediaBlob: media,
       audioBlob: audioFile ?? undefined,
-      state: { tracks, effects, speed, ratio, fit, duration, currentTime, textLayers, captionLayers, stickers, overlayVisible, overlayOpacity, textColor, textSize },
+      overlayBlob: overlayFile ?? undefined,
+      state: { tracks, effects, speed, ratio, fit, duration, currentTime, textLayers, captionLayers, stickers, overlayVisible, overlayOpacity, textColor, textSize, selectedFilter, filterIntensity, audioVolume, audioOffset, audioFadeIn, audioFadeOut },
     });
     const items = await listProjects();
     projectsRef.current = items;
     setProjects(items);
-  }, [audioFile, captionLayers, currentTime, duration, effects, fileName, fit, imageFile, overlayOpacity, overlayVisible, projectId, ratio, speed, stickers, textColor, textLayers, textSize, tracks, videoFile]);
+  }, [audioFadeIn, audioFadeOut, audioFile, audioOffset, audioVolume, captionLayers, currentTime, duration, effects, fileName, fit, imageFile, overlayFile, overlayOpacity, overlayVisible, projectId, ratio, selectedFilter, filterIntensity, speed, stickers, textColor, textLayers, textSize, tracks, videoFile]);
 
   useEffect(() => {
     if (view !== "editor" || !projectId || (!videoFile && !imageFile)) return;
@@ -324,9 +329,10 @@ export default function Home() {
     } else {
       setVideoFile(file); setVideoUrl(URL.createObjectURL(file)); setImageFile(null); setImageUrl("");
     }
-    const state = project.state as Partial<{ tracks: TimelineTrack[]; effects: Effects; speed: number; ratio: string; fit: "contain" | "cover"; duration: number; currentTime: number; textLayers: TextLayer[]; captionLayers: TextLayer[]; stickers: StickerLayer[]; overlayVisible: boolean; overlayOpacity: number; textColor: string; textSize: number }>;
-    if (state.tracks) setTracks(state.tracks); if (state.effects) setEffects(state.effects); if (state.speed) setSpeed(state.speed); if (state.ratio) setRatio(state.ratio); if (state.fit) setFit(state.fit); if (state.duration) setDuration(state.duration); if (state.currentTime) setCurrentTime(state.currentTime); if (state.textLayers) setTextLayers(state.textLayers); if (state.captionLayers) setCaptionLayers(state.captionLayers); if (state.stickers) setStickers(state.stickers); if (state.overlayVisible !== undefined) setOverlayVisible(state.overlayVisible); if (state.overlayOpacity !== undefined) setOverlayOpacity(state.overlayOpacity); if (state.textColor) setTextColor(state.textColor); if (state.textSize) setTextSize(state.textSize);
-    if (project.audioBlob) { setAudioFile(new File([project.audioBlob], "project-audio", { type: project.audioBlob.type })); setAudioUrl(URL.createObjectURL(project.audioBlob)); }
+    const state = project.state as Partial<{ tracks: TimelineTrack[]; effects: Effects; speed: number; ratio: string; fit: "contain" | "cover"; duration: number; currentTime: number; textLayers: TextLayer[]; captionLayers: TextLayer[]; stickers: StickerLayer[]; overlayVisible: boolean; overlayOpacity: number; textColor: string; textSize: number; selectedFilter: string; filterIntensity: number; audioVolume: number; audioOffset: number; audioFadeIn: number; audioFadeOut: number }>;
+    if (state.tracks) setTracks(state.tracks); if (state.effects) setEffects(state.effects); if (state.speed !== undefined) setSpeed(state.speed); if (state.ratio) setRatio(state.ratio); if (state.fit) setFit(state.fit); if (state.duration !== undefined) setDuration(state.duration); if (state.currentTime !== undefined) setCurrentTime(state.currentTime); if (state.textLayers) setTextLayers(state.textLayers); if (state.captionLayers) setCaptionLayers(state.captionLayers); if (state.stickers) setStickers(state.stickers); if (state.overlayVisible !== undefined) setOverlayVisible(state.overlayVisible); if (state.overlayOpacity !== undefined) setOverlayOpacity(state.overlayOpacity); if (state.textColor) setTextColor(state.textColor); if (state.textSize !== undefined) setTextSize(state.textSize); if (state.selectedFilter) setSelectedFilter(state.selectedFilter); if (state.filterIntensity !== undefined) setFilterIntensity(state.filterIntensity); if (state.audioVolume !== undefined) setAudioVolume(state.audioVolume); if (state.audioOffset !== undefined) setAudioOffset(state.audioOffset); if (state.audioFadeIn !== undefined) setAudioFadeIn(state.audioFadeIn); if (state.audioFadeOut !== undefined) setAudioFadeOut(state.audioFadeOut);
+    if (project.audioBlob) { setAudioFile(new File([project.audioBlob], "project-audio", { type: project.audioBlob.type })); setAudioUrl(URL.createObjectURL(project.audioBlob)); } else { setAudioFile(null); setAudioUrl(""); }
+    if (project.overlayBlob) { setOverlayFile(new File([project.overlayBlob], "project-overlay", { type: project.overlayBlob.type })); setOverlayUrl(URL.createObjectURL(project.overlayBlob)); } else { setOverlayFile(null); setOverlayUrl(""); }
   }
 
   async function leaveEditor() { await persistCurrentProject(); setView("home"); setProjects(await listProjects()); }
@@ -997,12 +1003,9 @@ export default function Home() {
     }
 
     void exportState.exportVideo(
-      videoFile,
-      effects,
-      speed,
-      undefined,
-      clips,
-      audioFile
+      videoFile, effects, speed, undefined, clips, audioFile,
+      { ratio, fit },
+      { volume: audioVolume, offset: audioOffset, fadeIn: audioFadeIn, fadeOut: audioFadeOut }
     );
   }
 
@@ -1369,6 +1372,54 @@ export default function Home() {
                     controls
                     style={{ width: "100%" }}
                   />
+
+                  <label>
+                    Added audio volume: {Math.round(audioVolume * 100)}%
+                    <input
+                      type="range"
+                      min="0"
+                      max="2"
+                      step="0.05"
+                      value={audioVolume}
+                      onChange={(event) => setAudioVolume(Number(event.target.value))}
+                    />
+                  </label>
+
+                  <label>
+                    Start offset: {audioOffset.toFixed(1)}s
+                    <input
+                      type="range"
+                      min="0"
+                      max={Math.max(30, duration)}
+                      step="0.1"
+                      value={audioOffset}
+                      onChange={(event) => setAudioOffset(Number(event.target.value))}
+                    />
+                  </label>
+
+                  <label>
+                    Fade in: {audioFadeIn.toFixed(1)}s
+                    <input
+                      type="range"
+                      min="0"
+                      max="10"
+                      step="0.1"
+                      value={audioFadeIn}
+                      onChange={(event) => setAudioFadeIn(Number(event.target.value))}
+                    />
+                  </label>
+
+                  <label>
+                    Fade out: {audioFadeOut.toFixed(1)}s
+                    <input
+                      type="range"
+                      min="0"
+                      max="10"
+                      step="0.1"
+                      value={audioFadeOut}
+                      onChange={(event) => setAudioFadeOut(Number(event.target.value))}
+                    />
+                  </label>
 
                   <button
                     onClick={() => {

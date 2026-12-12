@@ -18,6 +18,18 @@ export type ExportEffects = {
   grain: number;
 };
 
+export type ExportFormatSettings = {
+  ratio: string;
+  fit: "contain" | "cover";
+};
+
+export type ExportAudioSettings = {
+  volume: number;
+  offset: number;
+  fadeIn: number;
+  fadeOut: number;
+};
+
 export type ExportPortraitSettings = {
   brightness: number;
   warmth: number;
@@ -62,9 +74,27 @@ function audioSpeedFilter(speed: number) {
   return filters.join(",");
 }
 
+function formatFilter(format: ExportFormatSettings) {
+  const dimensions: Record<string, [number, number]> = {
+    "9 / 16": [1080, 1920],
+    "16 / 9": [1920, 1080],
+    "1 / 1": [1080, 1080],
+    "4 / 5": [1080, 1350],
+    "3 / 4": [1080, 1440],
+    "4 / 3": [1440, 1080],
+  };
+  const size = dimensions[format.ratio];
+  if (!size) return "";
+  const [width, height] = size;
+  return format.fit === "cover"
+    ? `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`
+    : `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black`;
+}
+
 function videoFilter(
   effects: ExportEffects,
-  portrait: ExportPortraitSettings
+  portrait: ExportPortraitSettings,
+  format?: ExportFormatSettings
 ) {
   const brightness =
     effects.brightness - 100 + portrait.brightness;
@@ -146,6 +176,8 @@ function videoFilter(
     );
   }
 
+  const outputFormat = format ? formatFilter(format) : "";
+  if (outputFormat) filters.push(outputFormat);
   return filters.join(",");
 }
 
@@ -154,7 +186,8 @@ function buildTimelineFilter(
   effects: ExportEffects,
   speed: number,
   portrait: ExportPortraitSettings,
-  includeAudio: boolean
+  includeAudio: boolean,
+  format?: ExportFormatSettings
 ) {
   const count = clips.length;
   const parts: string[] = [];
@@ -193,7 +226,7 @@ function buildTimelineFilter(
         `trim=start=${clip.sourceStart.toFixed(4)}` +
         `:duration=${sourceDuration.toFixed(4)},` +
         `${videoSpeed},` +
-        `${[videoFilter(effects, portrait), ...effectFfmpegFilters(clip.effects)].filter(Boolean).join(",")}` +
+        `${[videoFilter(effects, portrait, format), ...effectFfmpegFilters(clip.effects)].filter(Boolean).join(",")}` +
         `[videoClip${index}]`
     );
 
@@ -250,7 +283,9 @@ export function useVideoExport() {
       speed: number,
       portrait: ExportPortraitSettings = defaultPortrait,
       timelineClips?: ExportTimelineClip[],
-      additionalAudio?: File | null
+      additionalAudio?: File | null,
+      format: ExportFormatSettings = { ratio: "auto", fit: "contain" },
+      audioSettings: ExportAudioSettings = { volume: 1, offset: 0, fadeIn: 0, fadeOut: 0 }
     ) => {
       if (isExporting) return;
 
@@ -323,7 +358,8 @@ export function useVideoExport() {
             effects,
             speed,
             portrait,
-            true
+            true,
+            format
           );
 
           const graphWithoutAudio = buildTimelineFilter(
@@ -331,7 +367,8 @@ export function useVideoExport() {
             effects,
             speed,
             portrait,
-            false
+            false,
+            format
           );
 
           const commonOutputArgs = [
@@ -401,7 +438,7 @@ export function useVideoExport() {
             "0:a?",
             "-vf",
             [
-              videoFilter(effects, portrait),
+              videoFilter(effects, portrait, format),
               ...effectFfmpegFilters(clip.effects),
               clipSpeed !== 1
                 ? `setpts=PTS/${clipSpeed.toFixed(5)}`
@@ -456,26 +493,27 @@ export function useVideoExport() {
 
           const muxOutput = "scanty-audio-mix.mp4";
 
+          const delay = Math.max(0, Math.round(audioSettings.offset * 1000));
+          const extraAudio = [
+            `[1:a]volume=${Math.max(0, audioSettings.volume).toFixed(3)}`,
+            delay ? `adelay=${delay}:all=1` : "",
+            audioSettings.fadeIn > 0 ? `afade=t=in:st=0:d=${audioSettings.fadeIn.toFixed(3)}` : "",
+            audioSettings.fadeOut > 0 ? `areverse,afade=t=in:st=0:d=${audioSettings.fadeOut.toFixed(3)},areverse` : "",
+            "asetpts=PTS-STARTPTS[added]",
+          ].filter(Boolean).join(",");
           await ffmpeg.exec([
-            "-i",
-            outputFileName,
-            "-i",
-            audioInput,
-            "-map",
-            "0:v:0",
-            "-map",
-            "1:a:0",
-            "-c:v",
-            "copy",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
+            "-i", outputFileName,
+            "-i", audioInput,
+            "-filter_complex",
+            `[0:a]aresample=async=1[original];${extraAudio};[original][added]amix=inputs=2:duration=shortest:dropout_transition=2[mixed]`,
+            "-map", "0:v:0",
+            "-map", "[mixed]",
+            "-c:v", "copy",
+            "-c:a", "aac",
+            "-b:a", "192k",
             "-shortest",
-            "-movflags",
-            "+faststart",
-            "-y",
-            muxOutput,
+            "-movflags", "+faststart",
+            "-y", muxOutput,
           ]);
 
           try {
